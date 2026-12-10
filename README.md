@@ -1,72 +1,59 @@
 # TrailTab
 
-TrailTab is a Smart Group Expense Splitter with a Munnar travel-journal theme. It comes with the four members and four expenses from the HCL Training JavaScript Team Challenge.
+TrailTab is a browser-based expense splitter for group trips. It tracks who paid, how each expense was shared, and what each person owes after refunds and repayments. The app uses Indian rupees (INR) and includes a Munnar sample trip from the HCL Training JavaScript Team Challenge.
 
-## Run the prototype
+## Run locally
 
-1. Extract the ZIP.
-2. Open `dist/index.html` in a modern browser. All styles, scripts and artwork are included.
-3. If the browser restricts LocalStorage when opening HTML files directly, serve the folder over localhost. From the extracted `TrailTab` folder, run `python -m http.server 8000 --directory dist` (or `py -m http.server 8000 --directory dist` on Windows), then open [http://localhost:8000](http://localhost:8000).
+From the repository root, serve the `dist/` directory with Python 3.
 
-There is no installation or build step. The app saves members, receipts and repayment confirmations in browser LocalStorage. Each browser profile and site address has its own copy. Use **Trip settings → Restore challenge sample** to open a new rehearsal, or **Start an empty trip** to enter a new group. Both preserve existing trips. Use **Saved trips → Open trip** to switch.
+```sh
+python -m http.server 8000 --bind 127.0.0.1 --directory dist
+```
 
-## Live demo
+On Windows, use `py` in place of `python` if needed. Open [http://localhost:8000](http://localhost:8000). The app runs directly from `dist/` with no package installation or build step.
 
-1. Open **Overview**. Point out ₹8,000 in expenses, ₹2,000 per person and ₹3,000 to settle. Rahul receives ₹3,000, Arjun owes ₹1,000, Sneha owes ₹2,000 and Priya is even.
-2. On the Arjun-to-Rahul row, choose **Record payment → Pay Full Amount → Confirm payment** to record the simulated ₹1,000 repayment. Open **Settlements**. Arjun's balance is ₹0, Rahul is due ₹2,000 and the confirmed payment is in history.
-3. Confirm Sneha’s ₹2,000 repayment. Show **All expenses settled**, two payment records and four zero balances. Refresh to show that both confirmations persist. Use **Undo Payment** to demonstrate correcting a mistaken confirmation.
-4. Restore the sample. Add **Tea garden lunch**, base amount **₹100**, paid by **Rahul**, category **Food**, with **Custom split** and **10% tax / tip**. Enter ₹60, ₹30, ₹0 and ₹0 to show that the form rejects a ₹90 split. Change Arjun’s share to ₹10 and save.
-5. Open the receipt. The total is ₹110, split as Rahul ₹66, Priya ₹33, Arjun ₹11 and Sneha ₹0. In **Trip members**, try adding ` rahul ` to show duplicate validation, then add a new name.
+## Use TrailTab
 
-**Record payment** records a repayment that happened outside the app. **Paid** in the member balance table is the total each person paid on expense receipts. **Balance** accounts for both the expenses and confirmed repayments. A positive balance receives money. A negative balance owes money.
+1. Open **Trip settings** and choose **Start an empty trip** or **Restore challenge sample**. Both create a trip alongside your existing saved trips. To switch trips, select one under **Saved trips** and choose **Open trip**.
+2. Add participants in **Manage members**, then record expenses with an equal split, custom rupee amounts, or percentages. You can include tax or tip and review the breakdown on the receipt.
+3. Set an optional **Trip budget** on **Overview**. TrailTab shows net spending, the amount remaining or over budget, and alerts at 75%, 90%, and 100%.
+4. Open **Settlements** to see suggested transfers. Use **Record payment** to log a full or partial repayment made outside TrailTab.
+5. To record money returned by a vendor, open the original receipt and choose **Record Refund**. To correct a recorded refund or repayment, reverse it from **Settlements → Activity history**. The original transaction stays visible.
 
-## Project files
+**Expense Detective** flags possible duplicates with the same normalized description, category, payer, and total within five minutes. It also flags an expense at or above three times the category average once the trip has at least three comparable receipts. You can review either warning and continue saving.
+
+## Storage and accounting
+
+- **Browser storage.** TrailTab saves all trips and the active trip selection in Local Storage under `trailtab.trip.v1`. The data is scoped to the browser profile and site address. Use the same profile and URL to reopen your trips. Clearing site data removes the saved trips. If TrailTab reports that saved data is unreadable, restoring the sample replaces that data. TrailTab has no backend or cloud sync.
+- **Legacy data.** The app reads older single-trip saves and carries them forward into the current multi-trip format on the next successful save. Earlier receipts with unverifiable splits still count toward spending. TrailTab marks the balances as incomplete, disables new repayments for that trip, and blocks refunds against receipts with unverifiable splits.
+- **Expense shares.** Amounts are stored as integer paise. Receipts retain their original participants and shares, so membership changes preserve existing allocations. Archived members are excluded from new expenses and remain eligible for refunds on earlier receipts.
+- **Refunds and budgets.** Vendor refunds reduce net spending and are allocated against the original shares. Active refunds are capped at both the original receipt total and each participant's share. Reverse them before editing or deleting the receipt. Repayments update member balances independently of the trip budget.
+
+## Project structure
+
+The frontend uses vanilla JavaScript and a bundled Bootstrap 5.3.3 grid.
 
 | Path | Purpose |
 | --- | --- |
-| `dist/index.html` | HTML5 app shell and navigation |
-| `dist/css/trail.css` | Responsive travel-journal theme |
-| `dist/js/app.js` | DOM rendering, form events, dialogs and LocalStorage |
-| `dist/js/ledger.js` | Expense validation, tax and shares, balances and settlement planning |
-| `dist/assets/` | Munnar artwork and app icon |
-| `dist/vendor/` | Local Bootstrap 5.3.3 Grid and its MIT license |
-| `tests/ledger.test.js` | Sample calculations, validation, rounding, persistence and settlement tests |
+| [`dist/index.html`](dist/index.html) | App entry point |
+| [`dist/css/trail.css`](dist/css/trail.css) | Responsive styles |
+| [`dist/js/app.js`](dist/js/app.js) | App views, forms, and browser persistence |
+| [`dist/js/ledger.js`](dist/js/ledger.js) | Expense splits, balances, refunds, and settlement calculation |
+| [`dist/js/store.js`](dist/js/store.js) | Saved-trip validation and legacy data migration |
+| [`dist/js/insights.js`](dist/js/insights.js) | Expense warnings and budget calculations |
+| [`dist/js/transactions.js`](dist/js/transactions.js) | Refund and repayment forms, reversals, and activity history |
+| [`tests/`](tests/) | Unit and browser tests |
 
-Bootstrap 5 supplies the responsive grid. Vanilla JavaScript renders and updates the Document Object Model (DOM). The app has no data dependency that requires the Fetch API.
+## Tests
 
-## Explain the JavaScript
-
-- Arrays store members, expenses and repayments. A `Map` lets the ledger update each member’s totals by ID. `reduce()` adds totals and validates custom shares.
-- The ledger stores money as integer paise. It rounds the tax or tip once, then allocates it proportionally using the pre-tax shares. Any leftover paisa goes to the largest fractional remainder, with member order breaking ties.
-- Balance equals expense payments minus share, plus repayments sent, minus repayments received. New members join future expenses. Earlier receipts remember the members who shared them.
-- The settlement planner explores ways to match debtors and creditors and caches equivalent balance states to minimize the number of transfers. The exact search is designed for small travel groups and can slow down for large groups.
-- A repayment is added to history after confirmation. The app recalculates balances and pending transfers from the updated ledger.
-
-Run the automated tests from the `TrailTab` folder with Node.js 18 or later:
+Run the unit tests with Node.js 18 or later.
 
 ```sh
-node --test tests/ledger.test.js
+node --test tests/ledger.test.js tests/financial.test.js tests/insights.test.js tests/store.test.js
 ```
 
-The sample, custom split, member form, and browser layouts at 375, 768 and 1200 pixels were checked in Chromium.
+The browser test requires Node.js 22 or later and a Chromium browser. Set `CHROME_BIN` to the browser executable if it is installed outside the default path used by the test. The test starts its own local server and uses a temporary browser profile.
 
-## Feature walkthrough
-
-1. **Expense Detective.** In a sample or new trip, add a Stay expense called *Hotel booking* for ₹4,500. Repeat it for the same payer within five minutes. Review the two entries; try **Cancel**, then repeat and choose **Add Anyway** once. Open a receipt to edit it. For a high-spend warning, add three differently named ₹100 Food expenses, then try a ₹300 Food expense. Detection only compares the active trip and never blocks a confirmed legitimate receipt.
-2. **Trip budget.** In a new trip with at least one member, set a ₹20,000 budget on Overview. Add ₹15,000, then ₹3,000, ₹2,000 and another ₹2,000 using different receipt names. The statuses are approaching (75%), critical (90%), full (100%), and exceeded (110%, ₹2,000 over). Edit or remove the limit from the same panel. No budget pop-up appears on reload.
-3. **Vendor refund.** In a new trip with Rahul, Priya, Arjun, and Sneha, add a ₹1,200 expense paid by Rahul and split equally. Use **Record payment → Pay Full Amount** on each suggested transfer. Open the original receipt, select **Record Refund**, enter ₹400 received by Rahul, review four ₹100 shares, and confirm. Rahul now owes each of the other three ₹100. A member who joined later gets nothing; archived members keep their original shares. Open **Settlements → Activity history** to view the shares or reverse the refund. The prior repayments remain in history. To try an unequal split, use **Custom** rupee shares or **Percentage** shares totaling 100%. Only active refunds count toward the original receipt's cap, and a receipt with active refunds cannot be edited or deleted.
-4. **Partial payment.** Create a trip with Rahul and Arjun. Add a ₹2,000 equal expense paid by Rahul. From Arjun’s ₹1,000 suggestion, select **Record payment → Record Partial Payment**, enter ₹400, review the ₹600 left, then confirm. Refresh to check persistence and confirm another partial payment or pay in full from the current suggestions. Use **Undo Payment** in Activity history; the original payment stays visible as Reversed. Recording a payment does not transfer any money.
-
-## Data and accounting
-
-- The existing LocalStorage key is unchanged. A version-2 container holds the active trip ID and the saved trips. Version-1 data is read into a deterministic legacy trip; the container is saved on the next successful change without rewriting original receipts, member IDs, or completed payments. Creating a trip never deletes a readable saved trip.
-- Each trip has its own members, expenses with original share snapshots, vendor refunds, actual repayments, transaction reversals, and optional budget (integer paise). New receipts also record their creation time. Archived members keep their original identity and are excluded only from new expense splits.
-- Expenses credit the payer and debit original shares. A refund debits its receiver and credits the original participants. A repayment credits its sender and debits its receiver. These effects balance to zero. Reversals are independent audit records; only active financial transactions affect balances. Suggestions are recalculated, never saved as completed payments.
-- Fractional paise are allocated by largest remainder with original member order breaking ties. Active refunds cannot collectively return more than the original receipt or more than a participant's original share. The full original receipt values remain intact. Budget spending is gross receipts less active vendor refunds, never increased by repayments.
-- Older receipts without a timestamp are not assumed to be recent duplicates. If an imported legacy receipt lacks verifiable original shares, its gross spending is still counted, but the app labels balances incomplete and blocks new repayments or refunds against that receipt rather than inventing split data.
-- LocalStorage is specific to browser profile and site address. Use the same browser and localhost URL to resume a trip. There is no cloud sync, payment service, or build dependency.
-- High-spend detection defaults to 3 times the category mean with at least 3 prior receipts. The multiplier and sample size are configurable in the dependency-free utility.
-
-## Checks
-
-Run `node --test tests/*.test.js` for accounting, warnings, budgets, legacy migration and trip isolation. Run `node --check dist/js/app.js` (and the same check on the other `dist/js` files) for syntax. There is no build or lint tool configuration in this static project.
+```sh
+node tests/browser.test.cjs
+```
