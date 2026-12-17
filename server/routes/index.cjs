@@ -14,6 +14,14 @@ module.exports = (databaseStatus) => {
   router.post("/groups/:id/members",ledger.ready,ledger.addMember);
   router.post("/payments",ledger.ready,payments.addPayment);
   router.get("/groups/:id/settlement",ledger.ready,payments.settlement);
+  const groups=require("../controllers/groups.cjs");
+  router.get("/groups",ledger.ready,groups.list);
+  router.get("/groups/:id",ledger.ready,groups.get);
+  router.post("/groups",ledger.ready,groups.create);
+  router.patch("/groups/:id",ledger.ready,groups.budget);
+  router.patch("/groups/:id/members/:member",ledger.ready,groups.archive);
+  router.post("/refunds",ledger.ready,groups.refund);
+  router.post("/reversals",ledger.ready,groups.reverse);
   router.post("/import",ledger.ready,require("../controllers/import.cjs").importTrips);
   router.get("/auditlogs",ledger.ready,async(req,res)=>{
     const {AuditLog}=require("../models/index.cjs");

@@ -1,0 +1,83 @@
+"use strict";
+const {randomUUID}=require("node:crypto");
+const L=require("../../dist/js/ledger.js");
+const {Group,Member,Refund,Reversal}=require("../models/index.cjs");
+const {readTrip,mutate,validId,absent,domain,fail}=require("./ledger.cjs");
+const {writeTrip}=require("./import.cjs");
+const {dueTransfers}=require("./payments.cjs");
+const serialize=(trip)=>{
+  const summary=L.summary(trip);
+  const pending=dueTransfers(trip);
+  const reversed=new Set(trip.reversals.filter(x=>x.kind==="payment").map(x=>x.transactionId));
+  return {trip,summary,pending,repaid:trip.payments.filter(x=>!reversed.has(x.id)).reduce((n,p)=>n+p.amount,0)};
+};
+async function list(_req,res){
+  const rows=await Group.find({isDeleted:false}).select("_id title").sort({_id:1}).lean();
+  res.json({success:true,data:rows.map(g=>({id:g._id,title:g.title}))});
+}
+async function get(req,res) {
+  const id=validId(req.params.id);
+  const trip=await Group.db.transaction(session=>readTrip(id,session));
+  res.json({success:true,data:serialize(trip)});
+}
+async function create(req,res){
+  return mutate(req,res,null,async(session,audit)=>{
+    const trip=req.body?.sample === true ? L.sample() : domain(()=>L.newTrip(req.body?.title));
+    trip.id=randomUUID();
+    await writeTrip(trip,session,audit);
+    return {status:201,data:{id:trip.id}};
+  });
+}
+async function budget(req,res){
+  const id=validId(req.params.id),value=req.body?.budget;
+  if(value!==null && (!Number.isSafeInteger(value)||value<=0)) throw fail(400,"Budget must be positive integer paise or null.");
+  return mutate(req,res,id,async(session,audit)=>{
+    const doc=await Group.findById(id).session(session);
+    const old=doc.toObject();
+    doc.budgetPaise=value;
+    await doc.save({session});
+    await audit("groups",id,"update",old,doc.toObject());
+    return {status:200,data:{id,budget:value}};
+  });
+}
+async function archive(req,res){
+  const id=validId(req.params.id),sourceId=validId(req.params.member);
+  if(typeof req.body?.archived!=="boolean") throw fail(400,"Specify archived as true or false.");
+  return mutate(req,res,id,async(session,audit)=>{
+    const member=await Member.findOne({groupId:id,sourceId}).session(session);
+    if(!member) throw absent("Member");
+    const old=member.toObject();
+    member.isDeleted=req.body.archived;
+    await member.save({session});
+    await audit("members",sourceId,member.isDeleted?"delete":"update",old,member.toObject());
+    return {status:200,data:{id:sourceId,archived:member.isDeleted}};
+  });
+}
+async function refund(req,res){
+  const id=validId(req.body?.groupId);
+  return mutate(req,res,id,async(session,audit)=>{
+    const trip=await readTrip(id,session);
+    const e=domain(()=>L.recordRefund(trip,{
+      expenseId:req.body.expenseId,recipient:req.body.recipient,amount:req.body.amount,date:req.body.date,notes:req.body.notes,
+    }));
+    const [row]=await Refund.create([{
+      groupId:id,sourceId:e.id,expenseId:e.expenseId,expenseDescription:e.expenseDescription,recipientId:e.recipient,
+      amountPaise:e.amount,date:e.date.slice(0,10),metadata:{time:e.date,notes:e.notes},
+      shares:e.shares.map(s=>({memberId:s.member,amountPaise:s.amount})),
+    }],{session});
+    await audit("refunds",e.id,"create",null,row.toObject());
+    return {status:201,data:e};
+  });
+}
+async function reverse(req,res){
+  const id=validId(req.body?.groupId);
+  return mutate(req,res,id,async(session,audit)=>{
+    const trip=await readTrip(id,session);
+    const e=domain(()=>L.reverseTransaction(trip,req.body.kind,req.body.id));
+    const [row]=await Reversal.create([{groupId:id,sourceId:e.id,kind:e.kind,transactionId:e.transactionId,
+      date:e.date.slice(0,10),metadata:{time:e.date}}],{session});
+    await audit("reversals",e.id,"create",null,row.toObject());
+    return {status:201,data:e};
+  });
+}
+module.exports={list,get,create,budget,archive,refund,reverse,serialize};
