@@ -22,7 +22,7 @@ function sample() {
   const ids = new Map(trip.members.map(({id}, i) => [id, members[i].sourceId]));
   const expenses = trip.expenses.map(e => ({
     groupId, sourceId: e.description.toLowerCase(), description: e.description,
-    category: e.category, payerId: ids.get(e.payer), splitMethod: e.type,
+    category: e.category === "Transport" ? "Travel" : e.category === "Activities" ? "Fun" : e.category, payerId: ids.get(e.payer), splitMethod: e.type,
     participantIds: e.shares.map(s => ids.get(s.member)),
     shares: e.shares.map(s => ({
       memberId: ids.get(s.member), basePaise: s.base, extraPaise: s.extra, amountPaise: s.amount,

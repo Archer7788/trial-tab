@@ -40,7 +40,7 @@ member.index({groupId: 1, normalizedName: 1}, {
 
 const share = new Schema({memberId: text, amountPaise: integer}, {_id: false});
 const expenseShare = share.clone();
-expenseShare.add({basePaise: integer, extraPaise: integer});
+expenseShare.add({basePaise: integer, extraPaise: integer, weight: {...integer, required:false}});
 expenseShare.pre("validate", function () {
   if (this.basePaise + this.extraPaise !== this.amountPaise) {
     this.invalidate("amountPaise", "Share must equal base plus extra.");
@@ -59,7 +59,7 @@ const expense = scoped({
   splitMethod: {...text, enum: ["Equal", "Custom", "Percentage"]},
   basePaise: integer, surchargePaise: integer, rate: {...integer, default: 0},
   totalPaise: positive, shares: {type: [expenseShare], required: true},
-  unverifiedShares: {type: Boolean, default: false},
+  unverifiedShares: {type: Boolean, default: false}, unknownCreatedAt:{type:Boolean,default:false},
   date, createdAt: {type: Date, default: Date.now, immutable: true}, isDeleted: deleted,
 });
 expense.pre("validate", function () {

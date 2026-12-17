@@ -24,7 +24,7 @@ test("Munnar sample preserves member order, stable references and ₹8,000 in eq
   const ids = members.map(m => m.sourceId);
   assert.deepEqual(expenses.map(e => [e.description, e.category, e.payerId, e.totalPaise]), [
     ["Hotel", "Stay", ids[0], 400000], ["Food", "Food", ids[1], 200000],
-    ["Cab", "Transport", ids[2], 100000], ["Tickets", "Activities", ids[0], 100000],
+    ["Cab", "Travel", ids[2], 100000], ["Tickets", "Fun", ids[0], 100000],
   ]);
   for (const e of expenses) {
     await new Expense(e).validate();

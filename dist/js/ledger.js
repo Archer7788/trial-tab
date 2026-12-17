@@ -1,7 +1,7 @@
 /* Shared by the browser and the dependency-free Node tests. All money is in paise. */
 "use strict";
 const Ledger = (() => {
-  const categories = ["Stay", "Food", "Transport", "Activities", "Other"];
+  const categories = ["Stay", "Food", "Travel", "Fun", "Other", "Transport", "Activities"];
   const max = BigInt(Number.MAX_SAFE_INTEGER);
   const clean = (value) =>
     String(value ?? "")
@@ -67,7 +67,16 @@ const Ledger = (() => {
     return amounts;
   }
   function buildExpense(trip, input, historical = false) {
-    const participants = historical ? trip.members : trip.members.filter((m) => !m.archived);
+    const eligible = historical ? trip.members : trip.members.filter((m) => !m.archived);
+    let participants = eligible;
+    if (input.participantIds !== undefined) {
+      requireThat(Array.isArray(input.participantIds), "Choose valid participants.");
+      const selected = new Set(input.participantIds);
+      requireThat(selected.size && selected.size === input.participantIds.length &&
+        [...selected].every(id => eligible.some(m=>m.id===id)),
+        "Choose at least one eligible participant, without duplicates.");
+      participants = eligible.filter(m=>selected.has(m.id));
+    }
     const description = clean(input.description);
     requireThat(
       description && description.length <= 80,
@@ -78,7 +87,7 @@ const Ledger = (() => {
       "Add a member before entering an expense.",
     );
     requireThat(
-      participants.some((m) => m.id === input.payer),
+      eligible.some((m) => m.id === input.payer) || (historical && trip.payerId === input.payer),
       "Choose a payer from this trip.",
     );
     requireThat(
@@ -188,7 +197,7 @@ const Ledger = (() => {
     if (current) requireThat(hasExpenseShares(trip, current),
       "The original split is unavailable. This receipt cannot be edited reliably.");
     const source = current
-      ? { ...trip, members: current.shares.map((s) => trip.members.find((m) => m.id === s.member)) }
+      ? { ...trip, payerId:current.payer, members:input.participantIds === undefined ? current.shares.map((s) => trip.members.find((m) => m.id === s.member)) : trip.members.filter(m=>!m.archived || current.shares.some(s=>s.member===m.id)) }
       : trip;
     const e = buildExpense(source, input, Boolean(current));
     if (current) {

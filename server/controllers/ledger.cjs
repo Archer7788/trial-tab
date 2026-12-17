@@ -71,7 +71,10 @@ function expenseInput(body,current) {
     custom:Object.fromEntries(current.shares.map(s=>[s.member,rupees(current.type === "Percentage" ? (s.weight ?? 0) : s.base)])),
   };
   const fields = ["description","category","payer","type","amount","rate","custom","participantIds"];
-  return {...old,...Object.fromEntries(fields.filter(k=>Object.hasOwn(body,k)).map(k=>[k,body[k]]))};
+  const out={...old,...Object.fromEntries(fields.filter(k=>Object.hasOwn(body,k)).map(k=>[k,body[k]]))};
+  if(out.category==="Transport") out.category="Travel";
+  if(out.category==="Activities") out.category="Fun";
+  return out;
 }
 async function saveExpense(req,res) {
   const groupId=validId(req.body?.groupId ?? req.query.groupId);
