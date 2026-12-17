@@ -11,5 +11,11 @@ module.exports = (databaseStatus) => {
   router.patch("/expenses/:id",ledger.ready,ledger.saveExpense);
   router.delete("/expenses/:id",ledger.ready,ledger.deleteExpense);
   router.post("/groups/:id/members",ledger.ready,ledger.addMember);
+  router.get("/auditlogs",ledger.ready,async(req,res)=>{
+    const {AuditLog}=require("../models/index.cjs");
+    const recordId=ledger.validId(req.query.recordId);
+    const rows=await AuditLog.find({recordId}).sort({time:-1}).lean();
+    res.json({success:true,data:rows});
+  });
   return router;
 };

@@ -48,14 +48,7 @@ const expenseDoc = (groupId,x) => ({
   shares:x.shares.map(s=>({memberId:s.member,basePaise:s.base,extraPaise:s.extra,amountPaise:s.amount,weight:s.weight})),
 });
 const rupees = (paise) => (paise / 100).toFixed(2);
-async function mutate(req,res,groupId,operation) {
-  const result = await mongoose.connection.transaction(async session => {
-    const group = await Group.findOneAndUpdate({_id:groupId,isDeleted:false},{$inc:{version:1}},{session,new:true});
-    if (!group) throw absent("Group");
-    return operation(session,async()=>{});
-  });
-  res.status(result.status).json({success:true,data:result.data});
-}
+const {execute:mutate}=require("../middleware/mutations.cjs");
 function ready(req,_res,next) {
   next(mongoose.connection.readyState === 1 ? undefined : fail(500,"Database unavailable."));
 }
