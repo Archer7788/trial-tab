@@ -57,3 +57,12 @@ The browser test requires Node.js 22 or later and a Chromium browser. Set `CHROM
 ```sh
 node tests/browser.test.cjs
 ```
+
+## Phase 2 development branch
+
+Checkpoint 1 runs the existing frontend through Express; it still uses browser storage until the API and migration checkpoints land. This is not yet a Phase 2 submission.
+
+- Use Node.js 22 or newer and run npm ci, then npm start.
+- Open http://localhost:8000 and GET /api/v1/health to check the app and server.
+- For Atlas development, copy .env.example to .env and set MONGODB_URI privately. No live connection is required for npm test.
+- See [Phase 2 API and data design](docs/phase-2.md) for the schema, planned routes and acceptance checks.
