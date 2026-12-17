@@ -12,7 +12,7 @@ const importedExpense=(groupId,e)=>expenseDoc(groupId,{
   ...e,shares:e.unverifiedShares ? [] : e.shares,category:category(e.category),
 });
 
-function naturalKey(title,members,expenses) {
+function naturalKey(title,members,expenses,baseCurrency="INR") {
   const names=new Map(members.map(m=>[m.sourceId,normalize(m.name)]));
   const receipts=expenses.map(e=>JSON.stringify([
     normalize(e.description),category(e.category),names.get(e.payerId),
@@ -24,7 +24,8 @@ function naturalKey(title,members,expenses) {
     ])).sort(),
   ])).sort();
   return createHash("sha256")
-    .update(JSON.stringify([normalize(title),[...names.values()].sort(),receipts])).digest("hex");
+    .update(JSON.stringify([normalize(title),[...names.values()].sort(),receipts,
+      ...(baseCurrency==="INR" ? [] : [baseCurrency])])).digest("hex");
 }
 
 async function findImportedTrip(trip,sourceId,session,account) {
@@ -38,7 +39,7 @@ async function findImportedTrip(trip,sourceId,session,account) {
   // Empty trips have no receipt history to distinguish them from other trips.
   if(!trip.expenses.length) return {};
   const natural=naturalKey(trip.title,trip.members.map(m=>({sourceId:m.id,name:m.name})),
-    trip.expenses.map(e=>importedExpense(trip.id,e)));
+    trip.expenses.map(e=>importedExpense(trip.id,e)),trip.baseCurrency);
   const importKey=account ? accountHash(account.ownerId,natural) : natural;
   const keys=account?.includeLegacy ? [importKey,natural] : [importKey];
   const sameKey=await Group.exists({importKey:{$in:keys},...scope}).session(session);
@@ -46,11 +47,11 @@ async function findImportedTrip(trip,sourceId,session,account) {
 
   // Check groups created before import keys were stored.
   const olderGroups=await Group.find({title:trip.title.trim(),importKey:{$exists:false},...scope})
-    .collation({locale:"en",strength:2}).sort({isDeleted:1,_id:1}).select("_id title").session(session).lean();
+    .collation({locale:"en",strength:2}).sort({isDeleted:1,_id:1}).select("_id title baseCurrency").session(session).lean();
   for(const group of olderGroups) {
     const members=await Member.find({groupId:group._id}).session(session).lean();
     const expenses=await Expense.find({groupId:group._id}).session(session).lean();
-    if(naturalKey(group.title,members,expenses)===natural) return {id:group._id};
+    if(naturalKey(group.title,members,expenses,group.baseCurrency)===natural) return {id:group._id};
   }
   return {importKey};
 }
@@ -72,7 +73,7 @@ async function writeTrip(trip,session,audit,{importKey,ownerId}={}) {
   }
   let group;
   try {
-    [group]=await Group.create([{_id:groupId,title:trip.title,budgetPaise:trip.budget,importKey,ownerId}],{session});
+    [group]=await Group.create([{_id:groupId,title:trip.title,budgetPaise:trip.budget,baseCurrency:trip.baseCurrency,importKey,ownerId}],{session});
   } catch(error) {
     // A concurrent import may win either unique key after our snapshot was taken.
     if(error.code===11000 && (error.keyPattern?.importKey || error.keyPattern?._id)) {

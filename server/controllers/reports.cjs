@@ -1,7 +1,7 @@
 "use strict";
 const {Group,Expense}=require("../models/index.cjs");
 const {validId,absent}=require("./ledger.cjs");
-const {groupScope}=require("../middleware/auth.cjs");
+const {viewScope}=require("../middleware/trip-access.cjs");
 const normalizedCategory={$switch:{branches:[
   {case:{$eq:["$category","Transport"]},then:"Travel"},
   {case:{$eq:["$category","Activities"]},then:"Fun"},
@@ -28,7 +28,7 @@ function reportPipeline(groupId) {
 }
 async function expenses(req,res) {
   const groupId=validId(req.query.groupId);
-  if(!await Group.exists({_id:groupId,isDeleted:false,...groupScope(req.account)})) throw absent("Group");
+  if(!await Group.exists({_id:groupId,isDeleted:false,...await viewScope(req.account)})) throw absent("Group");
   const [results]=await Expense.aggregate(reportPipeline(groupId));
   res.json({success:true,data:{...results,totals:results.totals[0] || {totalPaise:0,count:0,averagePaise:0}}});
 }

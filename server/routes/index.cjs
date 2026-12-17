@@ -11,6 +11,12 @@ module.exports = (databaseStatus,auth) => {
     success:true,data:auth?.publicConfig ?? null,
   }));
   if(auth) router.use(auth.requireUser);
+  const evidence=require("../controllers/evidence.cjs");
+  router.put("/groups/:id/evidence/:kind/:recordId",ledger.ready,
+    express.raw({type:"application/octet-stream",limit:"2mb",inflate:false}),evidence.put);
+  router.use(express.json({limit:"512kb"}));
+  router.get("/exchange-rate",require("../controllers/exchange.cjs").getQuote);
+  router.get("/groups/:id/evidence/:kind/:recordId",ledger.ready,evidence.get);
   router.get("/expenses",ledger.ready,ledger.listExpenses);
   router.post("/expenses",ledger.ready,ledger.saveExpense);
   router.get("/expenses/:id",ledger.ready,ledger.getExpense);
@@ -18,6 +24,7 @@ module.exports = (databaseStatus,auth) => {
   router.delete("/expenses/:id",ledger.ready,ledger.deleteExpense);
   router.post("/groups/:id/members",ledger.ready,ledger.addMember);
   router.post("/payments",ledger.ready,payments.addPayment);
+  router.post("/groups/:id/payments/:payment/receive",ledger.ready,payments.receive);
   router.get("/groups/:id/settlement",ledger.ready,payments.settlement);
   const groups=require("../controllers/groups.cjs");
   router.get("/groups",ledger.ready,groups.list);
@@ -25,6 +32,10 @@ module.exports = (databaseStatus,auth) => {
   router.post("/groups",ledger.ready,groups.create);
   router.patch("/groups/:id",ledger.ready,groups.budget);
   router.patch("/groups/:id/members/:member",ledger.ready,groups.archive);
+  router.put("/groups/:id/members/:member/account",ledger.ready,groups.linkAccount);
+  const subscriptions=require("../controllers/subscriptions.cjs");
+  router.put("/groups/:id/subscriptions/:expense",ledger.ready,subscriptions.configure);
+  router.post("/groups/:id/subscriptions/:expense/bills",ledger.ready,subscriptions.record);
   router.post("/refunds",ledger.ready,groups.refund);
   router.post("/reversals",ledger.ready,groups.reverse);
   router.post("/import",ledger.ready,require("../controllers/import.cjs").importTrips);

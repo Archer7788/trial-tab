@@ -27,7 +27,7 @@ async function run() {
     await mongoose.connect(process.env.MONGODB_URI,{dbName:"trailtab_demo",serverSelectionTimeoutMS:5000});
     await Promise.all(Object.values(models).map(m=>m.init()));
   }
-  const server = wantAtlas ? http.createServer(require("../server/app.cjs").createApp({databaseStatus:()=>true})) : http.createServer(async (req, res) => {
+  const server = wantAtlas ? http.createServer(require("../server/app.cjs").createApp({databaseStatus:()=>true,auth:null})) : http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, "http://localhost");
       const local = path.resolve(dist, "." + (url.pathname === "/" ? "/index.html" : url.pathname));
