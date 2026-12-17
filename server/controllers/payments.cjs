@@ -12,11 +12,15 @@ const memberId=(trip,value)=>{
   return m.id;
 };
 async function addPayment(req,res) {
-  const groupId=validId(req.body?.groupId);
-  const amount=domain(()=>Ledger.decimal(req.body.amount));
-  if(amount<=0) throw fail(400,"Payment must be greater than zero.");
-  return mutate(req,res,groupId,async(session,audit)=>{
-    const trip=await readTrip(groupId,session);
+  let groupId,amount;
+  const validate=()=>{
+    groupId=validId(req.body?.groupId);
+    amount=domain(()=>Ledger.decimal(req.body.amount));
+    if(amount<=0) throw fail(400,"Payment must be greater than zero.");
+    return groupId;
+  };
+  return mutate(req,res,validate,async(session,audit)=>{
+    const trip=await readTrip(groupId,session,req.account);
     const from=memberId(trip,req.body.from),to=memberId(trip,req.body.to);
     if(from===to) throw fail(400,"Sender and receiver must be different.");
     if(Ledger.summary(trip).unverifiedExpenses) throw fail(409,"Payments are unavailable with unverified expense shares.","DUPLICATE");
@@ -32,7 +36,7 @@ async function addPayment(req,res) {
   });
 }
 async function settlement(req,res) {
-  const trip=await readTrip(validId(req.params.id));
+  const trip=await readTrip(validId(req.params.id),null,req.account);
   res.json({success:true,data:dueTransfers(trip).map(p=>({
     from:memberName(trip,p.from),to:memberName(trip,p.to),amount:p.amount/100,
   }))});

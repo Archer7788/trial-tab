@@ -9,6 +9,15 @@
 4. To migrate an existing browser ledger, open Express at its original browser origin and use **Trip settings → Import browser trips**. The app will skip trips that are already imported; their browser copies are left intact.
 5. Import [the Postman collection](docs/TrailTab.postman_collection.json). See the [API and data design](docs/phase-2.md), [checkpoint reports and walkthrough](docs/checkpoints.md), and [eight-slide deck](docs/TrailTab-Phase2.pptx).
 
+### Google sign-in
+
+1. In Google Auth Platform, create a **Web application** OAuth client. Set its authorized redirect URI to the callback shown on your Supabase project's **Authentication → Sign In / Providers → Google** page, typically `https://<project-ref>.supabase.co/auth/v1/callback`. Enable Google there and enter the Google client ID and secret. If the Google app is in testing mode, add the Google accounts you plan to use as test users.
+2. In Supabase **Authentication → URL Configuration**, add `http://127.0.0.1:8000/` to **Redirect URLs** and use that same address to open TrailTab. Set **Site URL** to the app's primary URL.
+3. Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in TrailTab's local `.env` using the values from your Supabase project. Set the Google client secret in the Supabase dashboard. Restart with `npm start`, then choose **Continue with Google**.
+4. Each account sees its own MongoDB trips. To give one account access to trips created before sign-in was enabled, set `TRAILTAB_LEGACY_OWNER_ID` to that account's UUID from **Supabase → Authentication → Users**, then restart.
+
+With the Supabase variables empty, the original local demo is available. With sign-in enabled, API clients send the Supabase session access token as `Authorization: Bearer <token>`. See the [Supabase Google sign-in guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) and [redirect URL guide](https://supabase.com/docs/guides/auth/redirect-urls).
+
 Checks:
 - `npm test` for the automated suite.
 - `node tests/browser.test.cjs` for the preserved Phase 1 browser regression.

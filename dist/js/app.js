@@ -515,6 +515,7 @@
     document.title = "TrailTab · " + trip.title;
   }
   window.addEventListener("hashchange", () => {
+    if(!trip) return;
     render();
     window.scrollTo(0, 0);
   });
@@ -889,12 +890,48 @@
     if ($("#expense-form")) updatePreview();
     tx.handleInput();
   });
+  function showLedgerNavigation() {
+    $("nav[aria-label='Trip navigation']").hidden=false;
+    $("[data-action='tools']").hidden=false;
+  }
+  for(const [selector,action] of [["#sign-in",TrailAuth.signIn],["#sign-out",TrailAuth.signOut]]) {
+    const button=$(selector);
+    button.addEventListener("click",async ()=>{
+      button.disabled=true;
+      try {
+        await action();
+      } catch(error) {
+        storageWarning(error.message);
+        button.disabled=false;
+      }
+    });
+  }
   (async () => {
     const mode = await TrailAPI.mode();
-    if(mode === "static") { initLocal(); render(); return; }
+    if(mode === "static") { initLocal(); showLedgerNavigation(); render(); return; }
+    try {
+      const config=await TrailAPI.request("/auth/config");
+      if(config) {
+        const session=await TrailAuth.connect(config);
+        if(!session.signedIn) {
+          $("#sign-in-panel").hidden=false;
+          if(session.failed) storageWarning("Google sign-in did not finish. Try again.");
+          return;
+        }
+        $("#sign-out").hidden=false;
+      }
+    } catch(error) {
+      storageWarning(error.message);
+      return;
+    }
     remote = true;
     selectBook({version:2,activeTripId:"empty",trips:[{...Ledger.newTrip("No trips"),id:"empty"}]});
     if(mode !== "online") {storageWarning("MongoDB is not connected. Configure .env and restart TrailTab."); return;}
-    try {await loadRemote();} catch(error) { storageWarning(error.message); }
+    try {
+      await loadRemote();
+      showLedgerNavigation();
+    } catch(error) {
+      storageWarning(error.message);
+    }
   })();
 })();
