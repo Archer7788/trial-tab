@@ -66,3 +66,15 @@ Checkpoint 1 runs the existing frontend through Express; it still uses browser s
 - Open http://localhost:8000 and GET /api/v1/health to check the app and server.
 - For Atlas development, copy .env.example to .env and set MONGODB_URI privately. No live connection is required for npm test.
 - See [Phase 2 API and data design](docs/phase-2.md) for the schema, planned routes and acceptance checks.
+
+### Checkpoint 2 demo reset
+
+Use a dedicated Atlas database or local replica set with transaction support. Set
+`MONGODB_URI` privately in the ignored `.env` file and explicitly set
+`MONGODB_DB=trailtab_demo`. Leave the URI database path empty or use
+`/trailtab_demo`. Keep development and production data out of this database.
+
+`npm run seed` creates indexes first. It then replaces the contents of all eight
+TrailTab collections in one transaction, including audit history and idempotency keys. It restores the
+₹8,000 Munnar sample with four equal participants and no repayments. The command
+reports the total read from MongoDB. The frontend still uses browser storage.
