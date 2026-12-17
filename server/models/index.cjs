@@ -20,6 +20,14 @@ const group = new Schema({
   importKey: {type: String, immutable: true},
   budgetPaise: {type: Number, min: 1, default: null,
     validate: value => value === null || Number.isSafeInteger(value)},
+  startDate: {
+    type: String, trim: true, default: null,
+    validate: value => value === null || date.validate(value),
+  },
+  durationDays: {
+    type: Number, min: 1, max: 365, default: null,
+    validate: value => value === null || Number.isSafeInteger(value),
+  },
   version: {...integer, default: 0}, isDeleted: deleted,
 });
 group.index({ownerId: 1, isDeleted: 1});

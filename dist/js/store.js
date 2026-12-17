@@ -26,7 +26,7 @@ const TripStore = (() => {
     };
     const expenses = t.expenses.map((e) => {
       ident(e);
-      check(members.has(e.payer) && ["Stay","Food","Travel","Fun","Transport","Activities","Other"].includes(e.category) &&
+      check(members.has(e.payer) && ["Stay","Food","Travel","Fun","Shopping","Transport","Activities","Accommodation","Entertainment","Other"].includes(e.category) &&
         ["Equal","Custom","Percentage"].includes(e.type) && typeof e.description === "string" &&
         [e.base,e.rate,e.surcharge,e.total].every(valid) && e.base + e.surcharge === e.total && e.total > 0);
       return originalShares(e, members) ? e : { ...e, unverifiedShares: true };

@@ -1,6 +1,9 @@
 "use strict";
+const Ledger=require("../../dist/js/ledger.js");
+const Insights=require("../../dist/js/insights.js");
+const Radar=require("../../dist/js/radar.js");
 const {Group,Expense}=require("../models/index.cjs");
-const {validId,absent}=require("./ledger.cjs");
+const {validId,absent,fail,readTrip}=require("./ledger.cjs");
 const {groupScope}=require("../middleware/auth.cjs");
 const normalizedCategory={$switch:{branches:[
   {case:{$eq:["$category","Transport"]},then:"Travel"},
@@ -26,10 +29,47 @@ function reportPipeline(groupId) {
     }},
   ];
 }
+function positiveIntParam(raw, label) {
+  if (raw === undefined || raw === "") return undefined;
+  const n = Number(raw);
+  if (!Number.isSafeInteger(n) || n <= 0 || n > 365) throw fail(400, label + " must be a whole number between 1 and 365.");
+  return n;
+}
 async function expenses(req,res) {
   const groupId=validId(req.query.groupId);
   if(!await Group.exists({_id:groupId,isDeleted:false,...groupScope(req.account)})) throw absent("Group");
   const [results]=await Expense.aggregate(reportPipeline(groupId));
   res.json({success:true,data:{...results,totals:results.totals[0] || {totalPaise:0,count:0,averagePaise:0}}});
 }
-module.exports={reportPipeline,expenses};
+async function financialHealth(req,res) {
+  const groupId=validId(req.query.groupId);
+  const elapsedDays=positiveIntParam(req.query.elapsedDays, "Elapsed days");
+  const totalDays=positiveIntParam(req.query.totalDays, "Total trip days");
+  const [trip, agg]=await Promise.all([
+    readTrip(groupId, null, req.account),
+    Expense.aggregate(reportPipeline(groupId)),
+  ]);
+  const summary=Ledger.summary(trip);
+  const analysis=Radar.analyze(trip, {
+    ledger:Ledger,
+    insights:Insights,
+    summary,
+    elapsedDays,
+    totalDays,
+  });
+  const aggregatedTotals=agg[0]?.totals?.[0] || {totalPaise:0,count:0,averagePaise:0};
+  res.json({
+    success:true,
+    data:{
+      groupId,
+      title:trip.title,
+      ...analysis,
+      aggregated:{
+        totals:aggregatedTotals,
+        paidByMember:agg[0]?.paidByMember || [],
+        byCategory:agg[0]?.byCategory || [],
+      },
+    },
+  });
+}
+module.exports={reportPipeline,expenses,financialHealth};

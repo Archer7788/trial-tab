@@ -27,7 +27,13 @@ const TrailAPI=(()=>{
     const id=after.activeTripId;
     const a=after.trips.find(t=>t.id===id),b=before.trips.find(t=>t.id===id);
     if(before.activeTripId!==id) return id;
-    if(a.budget!==b.budget) await request(group(id),"PATCH",{budget:a.budget});
+    if(a.budget!==b.budget || a.startDate!==b.startDate || a.durationDays!==b.durationDays) {
+      const patch={};
+      if(a.budget!==b.budget) patch.budget=a.budget;
+      if(a.startDate!==b.startDate) patch.startDate=a.startDate ?? null;
+      if(a.durationDays!==b.durationDays) patch.durationDays=a.durationDays ?? null;
+      await request(group(id),"PATCH",patch);
+    }
     for(const m of a.members){
       const prior=b.members.find(x=>x.id===m.id);
       if(!prior) await request(group(id)+"/members","POST",{name:m.name});
