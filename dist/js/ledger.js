@@ -1,7 +1,7 @@
 /* Shared by the browser and the dependency-free Node tests. All money is in paise. */
 "use strict";
 const Ledger = (() => {
-  const categories = ["Stay", "Food", "Travel", "Fun", "Other", "Transport", "Activities"];
+  const categories = ["Stay", "Food", "Travel", "Fun", "Shopping", "Other", "Transport", "Activities", "Accommodation", "Entertainment"];
   const max = BigInt(Number.MAX_SAFE_INTEGER);
   const clean = (value) =>
     String(value ?? "")

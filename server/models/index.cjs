@@ -18,6 +18,14 @@ const group = new Schema({
   _id: text, title: text,
   budgetPaise: {type: Number, min: 1, default: null,
     validate: value => value === null || Number.isSafeInteger(value)},
+  startDate: {
+    type: String, trim: true, default: null,
+    validate: value => value === null || date.validate(value),
+  },
+  durationDays: {
+    type: Number, min: 1, max: 365, default: null,
+    validate: value => value === null || Number.isSafeInteger(value),
+  },
   version: {...integer, default: 0}, isDeleted: deleted,
 });
 

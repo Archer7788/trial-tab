@@ -34,15 +34,29 @@ async function create(req,res){
   });
 }
 async function budget(req,res){
-  const id=validId(req.params.id),value=req.body?.budget;
-  if(value!==null && (!Number.isSafeInteger(value)||value<=0)) throw fail(400,"Budget must be positive integer paise or null.");
+  const id=validId(req.params.id),body=req.body || {};
+  const hasBudget=Object.hasOwn(body,"budget");
+  const hasStart=Object.hasOwn(body,"startDate");
+  const hasDuration=Object.hasOwn(body,"durationDays");
+  if(!hasBudget && !hasStart && !hasDuration) throw fail(400,"Specify budget, startDate, or durationDays.");
+  if(hasBudget && body.budget!==null && (!Number.isSafeInteger(body.budget)||body.budget<=0)) {
+    throw fail(400,"Budget must be positive integer paise or null.");
+  }
+  if(hasStart && body.startDate!==null && (typeof body.startDate!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.startDate) || !Number.isFinite(Date.parse(body.startDate)) || new Date(body.startDate).toISOString().slice(0,10)!==body.startDate)) {
+    throw fail(400,"Start date must be YYYY-MM-DD or null.");
+  }
+  if(hasDuration && body.durationDays!==null && (!Number.isSafeInteger(body.durationDays)||body.durationDays<=0||body.durationDays>365)) {
+    throw fail(400,"Trip duration must be between 1 and 365 days or null.");
+  }
   return mutate(req,res,id,async(session,audit)=>{
     const doc=await Group.findById(id).session(session);
     const old=doc.toObject();
-    doc.budgetPaise=value;
+    if(hasBudget) doc.budgetPaise=body.budget;
+    if(hasStart) doc.startDate=body.startDate;
+    if(hasDuration) doc.durationDays=body.durationDays;
     await doc.save({session});
     await audit("groups",id,"update",old,doc.toObject());
-    return {status:200,data:{id,budget:value}};
+    return {status:200,data:{id,budget:doc.budgetPaise,startDate:doc.startDate,durationDays:doc.durationDays}};
   });
 }
 async function archive(req,res){

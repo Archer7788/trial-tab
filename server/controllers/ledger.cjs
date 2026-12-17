@@ -22,6 +22,7 @@ async function readTrip(groupId,session) {
   const reversals = await query(Reversal.find({groupId}));
   return {
     version:1,id:groupId,title:group.title,budget:group.budgetPaise,
+    startDate:group.startDate || null,durationDays:group.durationDays ?? null,
     members:members.map(x=>({id:x.sourceId,name:x.name,archived:x.isDeleted})),
     expenses:expenses.map(expenseView),
     payments:payments.map(x=>({id:x.sourceId,from:x.senderId,to:x.receiverId,amount:x.amountPaise,date:x.metadata?.time || x.date,

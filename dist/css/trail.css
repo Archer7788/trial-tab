@@ -484,13 +484,19 @@ h2,
   background: #f4e6ca;
   color: #79591f;
 }
-.cat-icon.c-transport {
+.cat-icon.c-transport,
+.cat-icon.c-travel {
   background: #deebed;
   color: #385a61;
 }
-.cat-icon.c-activities {
+.cat-icon.c-activities,
+.cat-icon.c-fun {
   background: #ede3ef;
   color: #704d73;
+}
+.cat-icon.c-shopping {
+  background: #f2e1eb;
+  color: #7b3e64;
 }
 .cat-icon.c-other {
   background: #e8e5d9;
@@ -1246,4 +1252,148 @@ dialog::backdrop {
 }
 @media(prefers-reduced-motion:no-preference) {
   .budget-track span {transition:width .35s ease;}
+}
+
+/* Financial Health Radar */
+.radar-section {margin-top:26px;}
+.radar-section-head {
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:14px;
+  flex-wrap:wrap;
+  margin-bottom:14px;
+}
+.radar-section-head h2 {margin-top:4px;}
+.radar-head-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.radar-card-body {padding:0 22px 20px;}
+.radar-subblock + .radar-subblock {margin-top:14px;}
+.radar-subblock h3 {
+  font:600 .78rem/1.4 var(--mono);
+  text-transform:uppercase;
+  letter-spacing:.08em;
+  color:var(--muted);
+  margin-bottom:7px;
+}
+.radar-list,.radar-recs,.radar-unusual-list,.radar-cat-list,.radar-contrib-list {
+  margin:0;
+  padding:0;
+  list-style:none;
+}
+.radar-list li,.radar-recs li {
+  position:relative;
+  padding-left:16px;
+  font-size:.9rem;
+  line-height:1.45;
+}
+.radar-list li + li,.radar-recs li + li {margin-top:6px;}
+.radar-list li:before,.radar-recs li:before {
+  content:"";
+  position:absolute;
+  left:0;
+  top:.55em;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--pine);
+}
+.radar-recs li:before {background:var(--rust);}
+.health-pill {
+  display:inline-flex;
+  align-items:center;
+  padding:5px 11px;
+  border-radius:999px;
+  font:700 .75rem/1.2 var(--mono);
+  text-transform:uppercase;
+  letter-spacing:.06em;
+  border:1px solid transparent;
+}
+.health-pill.risk-healthy {background:#e2efe3;color:#215532;border-color:#b8d7be;}
+.health-pill.risk-moderate {background:#f9edd2;color:#7d5510;border-color:#e5cb8d;}
+.health-pill.risk-high {background:#f8dfdf;color:#8c2827;border-color:#e4b3b2;}
+.radar-forecast-main {margin-bottom:14px;}
+.radar-forecast-main strong {
+  display:block;
+  font:500 clamp(1.9rem,2.9vw,2.5rem)/1.1 var(--display);
+  letter-spacing:-.04em;
+  color:var(--pine);
+}
+.radar-forecast-tag {display:block;margin-top:4px;font-size:.82rem;color:var(--muted);}
+.radar-mini-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+  margin:0 0 12px;
+  padding:10px 12px;
+  border-radius:9px;
+  background:#f2f4e8;
+}
+.radar-mini-grid dt {font-size:.74rem;color:var(--muted);}
+.radar-mini-grid dd {margin:2px 0 0;font-weight:700;font-variant-numeric:tabular-nums;}
+.radar-alert {
+  display:flex;
+  align-items:flex-start;
+  gap:9px;
+  padding:10px 12px;
+  border-radius:9px;
+  font-size:.86rem;
+  line-height:1.45;
+}
+.radar-alert .ico {width:17px;height:17px;margin-top:2px;flex:none;}
+.radar-alert.warn {background:#fdf0ea;color:#7f3719;border:1px solid #ecc6b4;}
+.radar-alert.ok {background:#eaf2e5;color:#265434;border:1px solid #c3dbc6;}
+.radar-unusual-list {display:grid;gap:10px;}
+.radar-unusual-list strong {display:block;margin-bottom:2px;}
+.radar-unusual-list span {display:block;}
+.radar-donut-wrap {
+  display:grid;
+  grid-template-columns:150px minmax(0,1fr);
+  gap:18px;
+  align-items:center;
+}
+.radar-donut {width:150px;height:150px;display:block;margin-inline:auto;}
+.radar-donut-seg {transform:rotate(-90deg);transform-origin:70px 70px;}
+.radar-donut-label {font:600 10px/1 var(--mono);text-transform:uppercase;fill:var(--muted);letter-spacing:.08em;}
+.radar-donut-total {font:700 13px/1 var(--display);fill:var(--ink);}
+.radar-cat-list {display:grid;gap:8px;}
+.radar-cat-list li {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  font-size:.88rem;
+  padding-bottom:6px;
+  border-bottom:1px dashed #e1e5d5;
+}
+.radar-cat-list li:last-child {border-bottom:0;padding-bottom:0;}
+.radar-cat-name {display:inline-flex;align-items:center;gap:8px;font-weight:600;}
+.radar-dot {width:10px;height:10px;border-radius:50%;flex:none;}
+.radar-cat-val {font-variant-numeric:tabular-nums;white-space:nowrap;}
+.radar-cat-val small {color:var(--muted);margin-left:4px;}
+.radar-contrib-list {display:grid;gap:11px;}
+.radar-contrib-head {
+  display:flex;
+  justify-content:space-between;
+  gap:8px;
+  font-size:.88rem;
+  margin-bottom:5px;
+}
+.radar-contrib-head small {color:var(--muted);}
+.radar-contrib-bar {
+  height:9px;
+  border-radius:999px;
+  background:rgba(120,130,110,.18);
+  overflow:hidden;
+}
+.radar-contrib-bar span {
+  display:block;
+  height:100%;
+  border-radius:inherit;
+  background:var(--pine);
+}
+.radar-note {margin-top:12px;}
+@media (max-width:560px) {
+  .radar-donut-wrap {grid-template-columns:1fr;}
+  .radar-card-body {padding:0 13px 16px;}
+  .top nav {gap:14px;flex-wrap:wrap;}
 }

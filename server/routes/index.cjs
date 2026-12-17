@@ -23,7 +23,9 @@ module.exports = (databaseStatus) => {
   router.post("/refunds",ledger.ready,groups.refund);
   router.post("/reversals",ledger.ready,groups.reverse);
   router.post("/import",ledger.ready,require("../controllers/import.cjs").importTrips);
-  router.get("/reports/expenses",ledger.ready,require("../controllers/reports.cjs").expenses);
+  const reports=require("../controllers/reports.cjs");
+  router.get("/reports/expenses",ledger.ready,reports.expenses);
+  router.get("/reports/financial-health",ledger.ready,reports.financialHealth);
   router.get("/auditlogs",ledger.ready,async(req,res)=>{
     const {AuditLog}=require("../models/index.cjs");
     const recordId=ledger.validId(req.query.recordId);

@@ -1,4 +1,5 @@
 "use strict";
+const dns = require("node:dns");
 const mongoose = require("mongoose");
 const Ledger = require("../dist/js/ledger.js");
 const models = require("./models/index.cjs");
@@ -36,6 +37,9 @@ function sample() {
 async function seed(env) {
   checkTarget(env);
   const {group, members, expenses} = sample();
+  if (env.MONGODB_URI.startsWith("mongodb+srv://") && dns.getServers().every(s => s === "127.0.0.1" || s === "::1")) {
+    dns.setServers(["8.8.8.8", "1.1.1.1"]);
+  }
   await mongoose.connect(env.MONGODB_URI, {dbName: demo, serverSelectionTimeoutMS: 5000});
   const connection = mongoose.connection;
   if (connection.db.databaseName !== demo) throw new Error("Unsafe seed target.");

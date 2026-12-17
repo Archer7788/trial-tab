@@ -15,11 +15,20 @@
     arrow: "M4 12h15m-5-5 5 5-5 5",
     book: "M4 4h14a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V4Zm0 13h16M8 5v11",
     stay: "M3 20V7m18 13v-8H3m3 0V7h6v5m0-5h5a4 4 0 0 1 4 4M3 17h18",
+    accommodation: "M3 20V7m18 13v-8H3m3 0V7h6v5m0-5h5a4 4 0 0 1 4 4M3 17h18",
     food: "M4 3v5c0 4 6 4 6 0V3M7 3v18m11 0v-8h-4c0-5 1-9 4-10v10",
     transport: "M4 14 6 8h12l2 6m-17 0h18v5H3v-5Zm3 5v2m12-2v2M7 16h1m8 0h1",
+    travel: "M4 14 6 8h12l2 6m-17 0h18v5H3v-5Zm3 5v2m12-2v2M7 16h1m8 0h1",
     activities:
       "M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4V6Zm12 0v2m0 2v2m0 2v2",
+    fun:
+      "M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4V6Zm12 0v2m0 2v2m0 2v2",
+    entertainment:
+      "M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4V6Zm12 0v2m0 2v2m0 2v2",
+    shopping: "M6 7h12l1 13H5L6 7Zm3 0a3 3 0 0 1 6 0",
     other: "M3 5h8l9 9-7 7-10-10V5Zm5 3h.01",
+    radar: "M12 3a9 9 0 1 0 9 9m-9-5a5 5 0 1 0 5 5m-5-1 5-5",
+    alert: "M12 9v4m0 4h.01M10.3 3.9 1.8 18.5a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z",
     plus: "M12 5v14M5 12h14",
     check: "m4 12 5 5 11-11",
     down: "m6 9 6 6 6-6",
@@ -88,7 +97,7 @@
   }
   const loadTrip = (raw) => TripStore.parse(raw);
   function selectBook(next) { book = next; trip = TripStore.active(book); }
-  let remote = false, remoteView = null, pendingWrite = false;
+  let remote = false, remoteView = null, remoteHealth = null, pendingWrite = false;
   function initLocal() {
   try { previous = localStorage.getItem(storageKey); } catch { canStore = false; }
   try {
@@ -115,7 +124,12 @@
       return;
     }
     id = groups.some(g=>g.id===id) ? id : (groups.some(g=>g.id==="munnar") ? "munnar" : groups[0].id);
-    remoteView = await TrailAPI.request(TrailAPI.group(id));
+    const [groupData, healthData] = await Promise.all([
+      TrailAPI.request(TrailAPI.group(id)),
+      TrailAPI.request("/reports/financial-health?groupId=" + encodeURIComponent(id)),
+    ]);
+    remoteView = groupData;
+    remoteHealth = healthData;
     selectBook({version:2,activeTripId:id,trips:groups.map(g=>g.id===id ? remoteView.trip : g)});
     render();
   }
@@ -445,8 +459,146 @@
       "</section>"
     );
   }
+  const radarColors = {
+    Food: "#c5842a",
+    Travel: "#2f6b74",
+    Accommodation: "#1c4233",
+    Shopping: "#8b4b75",
+    Entertainment: "#5c5f9b",
+    Other: "#7f7965",
+  };
+  const radarBadgeClass = (status) =>
+    status === "High Risk" ? "risk-high" : status === "Moderate Risk" ? "risk-moderate" : "risk-healthy";
+  function categoryDonut(categoryStats) {
+    const items = categoryStats.items;
+    const total = categoryStats.totalPaise;
+    const radius = 52;
+    const circumference = 2 * Math.PI * radius;
+    let offset = 0;
+    const arcs = total > 0
+      ? items
+          .filter((c) => c.totalPaise > 0)
+          .map((c) => {
+            const length = (c.totalPaise / total) * circumference;
+            const seg =
+              '<circle class="radar-donut-seg" cx="70" cy="70" r="' + radius + '" fill="none" stroke="' +
+              radarColors[c.category] + '" stroke-width="18" stroke-dasharray="' +
+              length.toFixed(2) + " " + circumference.toFixed(2) + '" stroke-dashoffset="' +
+              (-offset).toFixed(2) + '"><title>' + esc(c.category) + ": " + money(c.totalPaise) + " (" + c.percentage + "%)</title></circle>";
+            offset += length;
+            return seg;
+          })
+          .join("")
+      : "";
+    return '<div class="radar-donut-wrap">' +
+      '<svg class="radar-donut" viewBox="0 0 140 140" role="img" aria-label="Category spending distribution">' +
+      '<circle cx="70" cy="70" r="' + radius + '" fill="none" stroke="#e4e7d9" stroke-width="18"></circle>' +
+      arcs +
+      '<text x="70" y="65" text-anchor="middle" class="radar-donut-label">Total</text>' +
+      '<text x="70" y="83" text-anchor="middle" class="radar-donut-total">' + esc(money(total)) + '</text>' +
+      '</svg>' +
+      '<ul class="radar-cat-list">' +
+      items.map((c) =>
+        '<li><span class="radar-cat-name"><span class="radar-dot" style="background:' + radarColors[c.category] + '"></span>' +
+        esc(c.category) + '</span><span class="radar-cat-val"><strong>' + money(c.totalPaise) + '</strong> <small>' +
+        c.percentage + '%</small></span></li>'
+      ).join("") +
+      '</ul></div>';
+  }
+  function radarSection(s) {
+    const data = remoteHealth && remoteHealth.groupId === trip.id
+      ? remoteHealth
+      : Radar.analyze(trip, { summary: s });
+    const { budget: b, categories: cats, unusual, contributions, prediction, health } = data;
+    const pctText = b.configured ? (b.percentage > 100 && Math.round(b.percentage * 100) / 100 === 100 ? ">100" : pct.format(b.percentage)) + "%" : "Not set";
+    const thresholdNote = !b.configured
+      ? "Set a trip budget to activate 75%, 90%, and 100% alerts."
+      : b.status === "exceeded"
+        ? "Alert (100%+): Budget exceeded by " + money(-b.remaining) + "."
+        : b.status === "full"
+          ? "Alert (100%): Budget limit reached."
+          : b.status === "critical"
+            ? "Alert (90%+): Critical — " + pctText + " of budget used."
+            : b.status === "approaching"
+              ? "Alert (75%+): Approaching limit — " + pctText + " of budget used."
+              : "Healthy pace — " + pctText + " of budget used.";
+    const maxPaid = contributions.items.reduce((m, x) => Math.max(m, x.paidPaise), 0);
+    return '<section class="radar-section" aria-label="Financial Health Radar">' +
+      '<div class="radar-section-head"><div><div class="eyebrow">' + icon("radar") +
+      ' Group analytics</div><h2>Financial Health Radar</h2></div>' +
+      '<div class="radar-head-actions"><span class="health-pill ' + radarBadgeClass(health.status) + '">' +
+      esc(health.status) + '</span>' + btn("radar-duration", "Trip duration", "outline", "clock") + '</div></div>' +
+      '<div class="row layout">' +
+      '<div class="col-12 col-lg-7"><section class="panel radar-card radar-status-card">' +
+      heading("Health status &amp; recommendations", "radar", '<span class="health-pill ' + radarBadgeClass(health.status) + '">' + esc(health.status) + '</span>') +
+      '<div class="radar-card-body">' +
+      '<div class="radar-subblock"><h3>Why this status</h3><ul class="radar-list">' +
+      health.reasons.map((r) => '<li>' + esc(r) + '</li>').join("") + '</ul></div>' +
+      '<div class="radar-subblock"><h3>Smart recommendations</h3><ul class="radar-recs">' +
+      health.recommendations.map((r) => '<li>' + esc(r) + '</li>').join("") + '</ul></div>' +
+      '</div></section></div>' +
+      '<div class="col-12 col-lg-5"><section class="panel radar-card">' +
+      heading("Estimated final trip cost", "clock", '<span class="meta-count">Estimate</span>') +
+      '<div class="radar-card-body">' +
+      '<div class="radar-forecast-main"><strong>' + money(prediction.estimatedFinalPaise) + '</strong>' +
+      '<span class="radar-forecast-tag">Projected estimate (' + prediction.elapsedDays + ' of ' + prediction.totalDays + ' days' +
+      (prediction.durationConfigured ? '' : ' · default 7d') + ')</span></div>' +
+      '<dl class="radar-mini-grid"><div><dt>Daily pace</dt><dd>' + money(prediction.dailyAveragePaise) + '/day</dd></div>' +
+      '<div><dt>Current net spend</dt><dd>' + money(b.spent) + '</dd></div></dl>' +
+      (prediction.exceedsBudget
+        ? '<p class="radar-alert warn">' + icon("alert") + '<span>Estimated final cost exceeds your ' + money(b.limit) + ' budget by <strong>' + money(prediction.projectedOverrunPaise) + '</strong>.</span></p>'
+        : b.configured
+          ? '<p class="radar-alert ok">Projected total stays within your ' + money(b.limit) + ' budget.</p>'
+          : '<p class="help">Set a trip budget and trip duration for budget overrun forecasts.</p>') +
+      '</div></section></div>' +
+      '<div class="col-12"><section class="panel radar-card">' +
+      heading("Budget health", "wallet", btn("budget-edit", b.configured ? "Edit budget" : "Set budget", "outline")) +
+      '<div class="radar-card-body">' +
+      '<dl class="budget-values radar-budget-grid">' +
+      '<div><dt>Total budget</dt><dd>' + (b.configured ? money(b.limit) : "Not set") + '</dd></div>' +
+      '<div><dt>Total spent</dt><dd>' + money(b.spent) + '</dd></div>' +
+      '<div><dt>Remaining</dt><dd>' + (b.configured ? (b.remaining < 0 ? "Over by " + money(-b.remaining) : money(b.remaining)) : "—") + '</dd></div>' +
+      '<div><dt>Utilization</dt><dd>' + pctText + '</dd></div>' +
+      '</dl>' +
+      '<div class="budget-track radar-progress-track ' + b.status + '" role="progressbar" aria-label="Radar budget utilization" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + b.visualPercentage + '">' +
+      '<span data-width="' + b.visualPercentage + '" style="width:0%"></span></div>' +
+      '<p class="budget-message">' + esc(thresholdNote) + '</p>' +
+      '</div></section></div>' +
+      '<div class="col-12 col-lg-6"><section class="panel radar-card">' +
+      heading("Category-wise spending", "other", cats.highest ? '<span class="meta-count">Top: ' + esc(cats.highest.category) + ' (' + cats.highest.percentage + '%)</span>' : "") +
+      '<div class="radar-card-body">' + categoryDonut(cats) + '</div></section></div>' +
+      '<div class="col-12 col-lg-6"><section class="panel radar-card">' +
+      heading("Member contributions (paid)", "group", contributions.highest ? '<span class="meta-count">Top: ' + esc(contributions.highest.name) + ' (' + contributions.highest.percentage + '%)</span>' : "") +
+      '<div class="radar-card-body">' +
+      (contributions.items.length
+        ? '<ul class="radar-contrib-list">' + contributions.items.map((m) =>
+            '<li><div class="radar-contrib-head"><span>' + esc(m.name) + '</span><span><strong>' + money(m.paidPaise) + '</strong> <small>(' + m.percentage + '%)</small></span></div>' +
+            '<div class="radar-contrib-bar"><span style="width:' + (maxPaid > 0 ? Math.round((m.paidPaise / maxPaid) * 100) : 0) + '%"></span></div></li>'
+          ).join("") + '</ul><p class="help radar-note">Shows amounts paid upfront for group expenses (separate from net balances owed).</p>'
+        : '<p class="help">Add members and expenses to track individual paid contributions.</p>') +
+      '</div></section></div>' +
+      '<div class="col-12"><section class="panel radar-card">' +
+      heading("Unusual spending detection", "alert", '<span class="meta-count">' + unusual.length + ' alert' + (unusual.length === 1 ? "" : "s") + '</span>') +
+      '<div class="radar-card-body">' +
+      (unusual.length
+        ? '<ul class="radar-unusual-list">' + unusual.map((u) =>
+            '<li class="radar-alert warn">' + icon("alert") + '<div><strong>' + esc(u.description) + ' · ' + esc(u.category) + ' · ' + money(u.amountPaise) +
+            '</strong><span>' + esc(u.reason) + '</span></div></li>'
+          ).join("") + '</ul>'
+        : '<p class="radar-alert ok">No unusual category spending spikes detected across current expenses.</p>') +
+      '</div></section></div>' +
+      '</div></section>';
+  }
+  function radarDurationForm() {
+    modal("Trip duration (for estimates)",
+      '<form id="radar-duration-form" class="fields" novalidate>' +
+      '<p class="help">Set your trip start date and planned duration to refine the estimated final trip cost.</p>' +
+      '<div class="two"><label>Trip start date<input type="date" name="startDate" value="' + esc(trip.startDate || "") + '"></label>' +
+      '<label>Total trip days<input type="number" name="durationDays" min="1" max="365" placeholder="e.g. 7" value="' + esc(trip.durationDays ?? "") + '"></label></div>' +
+      actions("Save duration") + '</form>');
+  }
   function render() {
-    const view = ["expenses", "settlements"].includes(location.hash.slice(1))
+    const view = ["expenses", "settlements", "radar"].includes(location.hash.slice(1))
       ? location.hash.slice(1)
       : "overview";
     document.querySelectorAll("nav a").forEach((a) => {
@@ -471,12 +623,17 @@
         '</div><div class="col-12 col-lg-5">' +
         transfers() +
         "</div></div></div>" +
-        balances(s);
+        balances(s) +
+        radarSection(s);
+    if (view === "radar")
+      dashboard.innerHTML =
+        pageHeader("Financial Health Radar") +
+        radarSection(s);
     if (view === "expenses")
       dashboard.innerHTML =
         pageHeader("Trip expenses") +
         '<div class="filter-bar" aria-label="Filter by category">' +
-        ["All", ...Ledger.categories]
+        ["All", ...Ledger.categories.filter((c) => !["Accommodation", "Entertainment"].includes(c))]
           .map(
             (c) =>
               '<button class="chip" data-action="filter" data-category="' +
@@ -505,8 +662,9 @@
         "</div></div>" +
         balances(s);
     if (s.unverifiedExpenses) dashboard.insertAdjacentHTML("afterbegin", '<p class="notice" role="status">Some older receipts lack reliable original shares. Their spending is counted, but balances are incomplete and new repayments are disabled.</p>');
-    const bar = dashboard.querySelector(".budget-track span");
-    if (bar) requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = bar.dataset.width + "%"; }));
+    dashboard.querySelectorAll(".budget-track span").forEach((bar) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = bar.dataset.width + "%"; }));
+    });
     $("#save-status").textContent = remote ? "Saved in MongoDB" : corrupt
       ? "Saved trip needs attention"
       : canStore
@@ -617,7 +775,7 @@
           )
           .join("") +
         '</select></label><label>Category<select name="category">' +
-        Ledger.categories.filter(c=>!remote || !["Transport","Activities"].includes(c)).map((c) => "<option>" + c + "</option>").join("") +
+        Ledger.categories.filter(c=>!["Accommodation","Entertainment"].includes(c) && (!remote || !["Transport","Activities"].includes(c))).map((c) => "<option>" + c + "</option>").join("") +
         '</select></label></div>' + (remote && !existing ? '<fieldset class="fieldset"><legend class="field-label">Participants</legend>' + participants.map(m=>'<label><input type="checkbox" name="participantIds" value="'+esc(m.id)+'" checked> '+esc(m.name)+'</label>').join("") + '</fieldset>' : "") + '<fieldset class="fieldset"><legend class="field-label">Split type</legend><div class="choice">' +
         ["Equal", "Custom", "Percentage"]
           .map(
@@ -812,6 +970,7 @@
           if (expenseDraft) await saveExpense(expenseDraft,true);
           break;
         case "budget-edit": budgetForm(); break;
+        case "radar-duration": radarDurationForm(); break;
         case "budget-remove":
           modal("Remove the trip budget?", "<p>Expenses, refunds and payments stay unchanged.</p>" + actions("Remove budget","budget-remove-confirm"));
           break;
@@ -860,6 +1019,21 @@
       if (f.id === "budget-form") {
         const amount = Insights.validateBudget(Ledger.decimal(f.elements.amount.value,"Budget"));
         await commit((t)=>{t.budget=amount;}); dialog.close(); notify("Trip budget saved.");
+      }
+      if (f.id === "radar-duration-form") {
+        const startRaw = f.elements.startDate.value.trim();
+        const daysRaw = f.elements.durationDays.value.trim();
+        const startDate = startRaw || null;
+        if (startDate && (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !Number.isFinite(Date.parse(startDate)))) {
+          throw Error("Enter a valid trip start date.");
+        }
+        const durationDays = daysRaw ? Number(daysRaw) : null;
+        if (durationDays !== null && (!Number.isSafeInteger(durationDays) || durationDays < 1 || durationDays > 365)) {
+          throw Error("Trip duration must be a whole number from 1 to 365 days.");
+        }
+        await commit((t) => { t.startDate = startDate; t.durationDays = durationDays; });
+        dialog.close();
+        notify("Trip duration updated.");
       }
       if (f.id === "member-form") {
         const n = f.elements.name.value;
