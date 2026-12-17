@@ -111,13 +111,13 @@ const TrailTransactions = ({
     handleInput();
   }
 
-  function save(change, message) {
-    commit((trip) => { change(trip); });
+  async function save(change, message) {
+    await commit((trip) => { change(trip); });
     close();
     notify(message);
   }
 
-  function handleClick(button) {
+  async function handleClick(button) {
     switch (button.dataset.action) {
       case "tx-refund":
         openRefund(button.dataset.id);
@@ -130,7 +130,7 @@ const TrailTransactions = ({
         const snapshot = confirmation;
         confirmation = null;
         try {
-          save((trip) => Ledger.recordRefund(trip, snapshot.data), "Refund recorded. Balances updated.");
+          await save((trip) => Ledger.recordRefund(trip, snapshot.data), "Refund recorded. Balances updated.");
         } catch (error) {
           confirmation = snapshot;
           throw error;
@@ -163,7 +163,7 @@ const TrailTransactions = ({
         if (!snapshot?.id) return true;
         confirmation = null;
         try {
-          save((trip) => Ledger.reverseTransaction(trip, snapshot.kind, snapshot.id),
+          await save((trip) => Ledger.reverseTransaction(trip, snapshot.kind, snapshot.id),
             snapshot.kind === "refund" ? "Refund reversed." : "Payment reversed.");
         } catch (error) {
           confirmation = snapshot;
@@ -176,7 +176,7 @@ const TrailTransactions = ({
     }
   }
 
-  function handleSubmit(form) {
+  async function handleSubmit(form) {
     if (!["tx-refund-form", "tx-payment-form"].includes(form.id)) return false;
     const draft = Object.fromEntries(new FormData(form));
     if (form.id === "tx-refund-form") {
@@ -204,7 +204,7 @@ const TrailTransactions = ({
       if (submit.disabled) return true;
       submit.disabled = true;
       try {
-        save((trip) => Ledger.recordPayment(trip, {...data, due: payment.amount}), "Payment recorded. Member balances updated.");
+        await save((trip) => Ledger.recordPayment(trip, {...data, due: payment.amount}), "Payment recorded. Member balances updated.");
       } catch (error) {
         if (form.isConnected) submit.disabled = false;
         throw error;

@@ -18,7 +18,16 @@ const contentType = {".html":"text/html; charset=utf-8", ".css":"text/css; chars
 async function run() {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), "trailtab-chrome-"));
   const portFile = path.join(profile, "DevToolsActivePort");
-  const server = http.createServer(async (req, res) => {
+  const wantAtlas=process.env.TRAILTAB_BROWSER_ATLAS==="1";
+  let mongoose,models,fixtureId;
+  if(wantAtlas) {
+    assert.equal(process.env.MONGODB_DB,"trailtab_demo");
+    mongoose=require("mongoose");
+    models=require("../server/models/index.cjs");
+    await mongoose.connect(process.env.MONGODB_URI,{dbName:"trailtab_demo",serverSelectionTimeoutMS:5000});
+    await Promise.all(Object.values(models).map(m=>m.init()));
+  }
+  const server = wantAtlas ? http.createServer(require("../server/app.cjs").createApp({databaseStatus:()=>true})) : http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, "http://localhost");
       const local = path.resolve(dist, "." + (url.pathname === "/" ? "/index.html" : url.pathname));
@@ -142,6 +151,45 @@ async function run() {
     await fs.writeFile(path.join(process.env.TRAILTAB_SCREENSHOTS,name+".png"),Buffer.from(result.data,"base64"));
   };
   try {
+    if(wantAtlas) {
+      const response=await fetch(origin+"/api/v1/groups",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sample:true})});
+      assert.equal(response.status,201);
+      fixtureId=(await response.json()).data.id;
+      await startBrowser(); await ready();
+      await action("tools"); await fill("#trip-switch-form [name=tripId]",fixtureId);
+      await submit("#trip-switch-form"); await delay(800);
+      await action("expense");
+      await fill("#expense-form [name=description]","Dinner");
+      await fill("#expense-form [name=amount]","1000");
+      await fill("#expense-form [name=category]","Food");
+      const sneha=await evaluate("Array.from(document.querySelectorAll('#expense-form [name=payer] option')).find(x=>x.textContent==='Sneha').value");
+      await fill("#expense-form [name=payer]",sneha);
+      await call(id=>{const e=Array.from(document.querySelectorAll('[name=participantIds]')).find(x=>x.value===id);e.click();},sneha);
+      await submit("#expense-form"); await delay(850);
+      assert.equal(await isOpen(),false,await visible());
+      assert.match(await visible(),/9,000/);
+      await nav("settlements");
+      await click('[data-action="settle"][data-index="1"]');
+      await action("tx-partial"); await fill("#tx-payment-form [name=amount]","500");
+      await submit("#tx-payment-form"); await delay(850);
+      assert.equal(await isOpen(),false,await visible());
+      await nav("overview");
+      assert.match(await visible(),/Repaid so far/i);
+      assert.match(await visible(),/Saved in MongoDB/);
+      assert.equal(await storage(),null);
+      const data=(await (await fetch(origin+"/api/v1/groups/"+fixtureId)).json()).data;
+      assert.equal(data.summary.net,900000);
+      assert.equal(data.repaid,50000);
+      assert.equal(data.trip.expenses.find(e=>e.description==="Dinner").shares.length,3);
+      await screenshot("phase2-atlas-dashboard");
+      await command("Page.navigate",{url:origin+"/api/v1/groups/"+fixtureId+"/settlement"});
+      for(let i=0;i<24;i++) { await delay(100); if((await visible()).includes("1333.33")) break; }
+      assert.match(await visible(),/1333\.33/);
+      await screenshot("phase2-atlas-api");
+      assert.deepEqual(browserErrors,[]);
+      console.log("PASS: Chrome added Dinner and recorded repayment through Atlas; no browser ledger written.");
+      return;
+    }
     await startBrowser(); await ready();
     assert.match(await visible(),/Munnar field trip/);
     await action("budget-edit"); await fill("#budget-form [name=amount]","20000"); await submit("#budget-form");
@@ -252,6 +300,45 @@ async function run() {
     await command("Emulation.clearDeviceMetricsOverride");
     assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"),true);
     await command("Browser.close").catch(()=>{}); await stopBrowser();
+    if(wantAtlas) {
+      const response=await fetch(origin+"/api/v1/groups",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sample:true})});
+      assert.equal(response.status,201);
+      fixtureId=(await response.json()).data.id;
+      await startBrowser(); await ready();
+      await action("tools"); await fill("#trip-switch-form [name=tripId]",fixtureId);
+      await submit("#trip-switch-form"); await delay(800);
+      await action("expense");
+      await fill("#expense-form [name=description]","Dinner");
+      await fill("#expense-form [name=amount]","1000");
+      await fill("#expense-form [name=category]","Food");
+      const sneha=await evaluate("Array.from(document.querySelectorAll('#expense-form [name=payer] option')).find(x=>x.textContent==='Sneha').value");
+      await fill("#expense-form [name=payer]",sneha);
+      await call(id=>{const e=Array.from(document.querySelectorAll('[name=participantIds]')).find(x=>x.value===id);e.click();},sneha);
+      await submit("#expense-form"); await delay(850);
+      assert.equal(await isOpen(),false,await visible());
+      assert.match(await visible(),/9,000/);
+      await nav("settlements");
+      await click('[data-action="settle"][data-index="1"]');
+      await action("tx-partial"); await fill("#tx-payment-form [name=amount]","500");
+      await submit("#tx-payment-form"); await delay(850);
+      assert.equal(await isOpen(),false,await visible());
+      await nav("overview");
+      assert.match(await visible(),/Repaid so far/i);
+      assert.match(await visible(),/Saved in MongoDB/);
+      assert.equal(await storage(),null);
+      const data=(await (await fetch(origin+"/api/v1/groups/"+fixtureId)).json()).data;
+      assert.equal(data.summary.net,900000);
+      assert.equal(data.repaid,50000);
+      assert.equal(data.trip.expenses.find(e=>e.description==="Dinner").shares.length,3);
+      await screenshot("phase2-atlas-dashboard");
+      await command("Page.navigate",{url:origin+"/api/v1/groups/"+fixtureId+"/settlement"});
+      for(let i=0;i<24;i++) { await delay(100); if((await visible()).includes("1333.33")) break; }
+      assert.match(await visible(),/1333\.33/);
+      await screenshot("phase2-atlas-api");
+      assert.deepEqual(browserErrors,[]);
+      console.log("PASS: Chrome added Dinner and recorded repayment through Atlas; no browser ledger written.");
+      return;
+    }
     await startBrowser(); await ready();
     assert.match(await visible(),/Payment pilot/);
     assert.equal((await storage()).trips.length,3);
@@ -261,6 +348,17 @@ async function run() {
   } finally {
     await stopBrowser();
     server.close();
+    if(wantAtlas) {
+      try {
+        if(fixtureId) await mongoose.connection.transaction(async session=>{
+          const row=await models.Group.findById(fixtureId).session(session);
+          const oldValue=row.toObject();
+          row.isDeleted=true;
+          await row.save({session});
+          await models.AuditLog.create([{collection:"groups",recordId:fixtureId,action:"delete",oldValue,newValue:row.toObject()}],{session});
+        });
+      } finally {await mongoose.disconnect();}
+    }
     await fs.rm(profile,{recursive:true,force:true,maxRetries:4,retryDelay:200}).catch(()=>{});
   }
 }
