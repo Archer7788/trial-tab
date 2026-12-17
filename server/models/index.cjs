@@ -82,10 +82,10 @@ const payment = scoped({
 });
 const refund = scoped({
   expenseId: text, expenseDescription: text, recipientId: text, amountPaise: positive, date,
-  shares: {type: [share], required: true, validate(value) { return matchesTotal(value, this.amountPaise); }},
+  metadata:Schema.Types.Mixed, shares: {type: [share], required: true, validate(value) { return matchesTotal(value, this.amountPaise); }},
 });
 const reversal = scoped({
-  kind: {...text, enum: ["payment", "refund"]}, transactionId: text, date,
+  kind: {...text, enum: ["payment", "refund"]}, transactionId: text, date, metadata:Schema.Types.Mixed,
 });
 reversal.index({groupId: 1, kind: 1, transactionId: 1}, {unique: true});
 

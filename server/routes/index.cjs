@@ -14,6 +14,7 @@ module.exports = (databaseStatus) => {
   router.post("/groups/:id/members",ledger.ready,ledger.addMember);
   router.post("/payments",ledger.ready,payments.addPayment);
   router.get("/groups/:id/settlement",ledger.ready,payments.settlement);
+  router.post("/import",ledger.ready,require("../controllers/import.cjs").importTrips);
   router.get("/auditlogs",ledger.ready,async(req,res)=>{
     const {AuditLog}=require("../models/index.cjs");
     const recordId=ledger.validId(req.query.recordId);
