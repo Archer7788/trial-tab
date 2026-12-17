@@ -2,6 +2,7 @@
 const express = require("express");
 const health = require("../controllers/health.cjs");
 const ledger = require("../controllers/ledger.cjs");
+const payments=require("../controllers/payments.cjs");
 module.exports = (databaseStatus) => {
   const router = express.Router();
   router.get("/health", health(databaseStatus));
@@ -11,6 +12,8 @@ module.exports = (databaseStatus) => {
   router.patch("/expenses/:id",ledger.ready,ledger.saveExpense);
   router.delete("/expenses/:id",ledger.ready,ledger.deleteExpense);
   router.post("/groups/:id/members",ledger.ready,ledger.addMember);
+  router.post("/payments",ledger.ready,payments.addPayment);
+  router.get("/groups/:id/settlement",ledger.ready,payments.settlement);
   router.get("/auditlogs",ledger.ready,async(req,res)=>{
     const {AuditLog}=require("../models/index.cjs");
     const recordId=ledger.validId(req.query.recordId);
