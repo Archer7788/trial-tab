@@ -9,6 +9,8 @@ async function start() {
       dbName: process.env.MONGODB_DB || "trailtab_dev",
       serverSelectionTimeoutMS: 5000,
     });
+    const models = require("./models/index.cjs");
+    await Promise.all(Object.values(models).map(model => model.init()));
   }
   const port = Number(process.env.PORT || 8000);
   const app = createApp({databaseStatus: () => mongoose.connection.readyState === 1});

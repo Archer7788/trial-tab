@@ -270,7 +270,7 @@
       : 0;
     const cards = [
       [
-        "Total spent",
+        remote ? "Total expenses" : "Total spent",
         money(s.net),
         plural(trip.expenses.length, "expense") + " logged",
         "wallet",
@@ -422,7 +422,7 @@
           money(r.paid) +
           '</td><td class="numeric">' +
           money(r.share) +
-          '</td><td class="numeric ' +
+          '</td>' + (remote ? '<td class="numeric">' + ([r.repaid ? "Paid "+money(r.repaid) : "", r.received ? "Received "+money(r.received) : ""].filter(Boolean).join(" / ") || "—") + '</td>' : "") + '<td class="numeric ' +
           (r.balance > 0 ? "positive" : r.balance < 0 ? "negative" : "") +
           '">' +
           (r.balance > 0 ? "+" : "") +
@@ -438,7 +438,7 @@
         btn("members", "Members", "outline"),
       ) +
       (body
-        ? '<table class="balances"><thead><tr><th>Member</th><th class="numeric">Paid</th><th class="numeric">Share</th><th class="numeric">Balance</th></tr></thead><tbody>' +
+        ? '<table class="balances"><thead><tr><th>Member</th><th class="numeric">Paid</th><th class="numeric">Share</th>' + (remote ? '<th class="numeric">Repayment</th>' : "") + '<th class="numeric">Balance</th></tr></thead><tbody>' +
           body +
           '</tbody></table><p class="balance-note">Positive balances receive money. Negative balances owe money.</p>'
         : '<div class="empty"><p>Add your first member to open the balance sheet.</p></div>') +
@@ -741,7 +741,7 @@
         '<form id="trip-switch-form" class="fields"><label>Saved trips<select name="tripId">' +
         book.trips.map((t) => '<option value="' + esc(t.id) + '"' + (t.id === trip.id ? " selected" : "") + ">" + esc(t.title) + "</option>").join("") +
         '</select></label><button class="btn outline" type="submit">Open trip</button></form>' +
-        (remote ? btn("remote-import","Import browser trips","outline","book") : "") +
+        (remote ? btn("remote-import","Import browser trips","outline","book") + btn("remote-report","Expense report","outline","wallet") : "") +
         btn("budget-edit", "Trip budget", "outline", "wallet") +
         btn("members", "Manage members", "outline", "group") +
         btn("new-form", "Start an empty trip", "outline", "flag") +
@@ -759,6 +759,13 @@
         case "close":
           dialog.close();
           break;
+        case "remote-report": {
+          const report=await TrailAPI.request("/reports/expenses?groupId="+encodeURIComponent(trip.id));
+          const rows=(items,key)=>items.map(x=>'<p>'+esc(x[key] || x.memberId)+': <strong>'+money(x.totalPaise)+'</strong></p>').join("") || "<p>No expenses yet.</p>";
+          modal("Expense report",'<div class="fields"><h3>Paid by member</h3>'+rows(report.paidByMember,"member")+
+            '<h3>Spending by category</h3>'+rows(report.byCategory,"category")+'</div>');
+          break;
+        }
         case "remote-import":
           if (!remote) break;
           try {

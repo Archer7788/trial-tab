@@ -9,7 +9,12 @@ const serialize=(trip)=>{
   const summary=L.summary(trip);
   const pending=dueTransfers(trip);
   const reversed=new Set(trip.reversals.filter(x=>x.kind==="payment").map(x=>x.transactionId));
-  return {trip,summary,pending,repaid:trip.payments.filter(x=>!reversed.has(x.id)).reduce((n,p)=>n+p.amount,0)};
+  const active=trip.payments.filter(x=>!reversed.has(x.id));
+  for(const row of summary.rows) {
+    row.repaid=active.filter(x=>x.from===row.id).reduce((n,p)=>n+p.amount,0);
+    row.received=active.filter(x=>x.to===row.id).reduce((n,p)=>n+p.amount,0);
+  }
+  return {trip,summary,pending,repaid:active.reduce((n,p)=>n+p.amount,0)};
 };
 async function list(_req,res){
   const rows=await Group.find({isDeleted:false}).select("_id title").sort({_id:1}).lean();

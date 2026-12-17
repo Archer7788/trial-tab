@@ -1,6 +1,6 @@
 # TrailTab Phase 2: API and data design
 
-Checkpoint 1 preserves the team's Phase 1 frontend. Only the health route exists at this checkpoint. The tables below describe the planned API, not endpoints that are already available.
+Phase 2 preserves the original frontend and uses MongoDB as the source of truth. The table lists the core competition endpoints.
 
 ## Data model
 

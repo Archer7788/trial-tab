@@ -1,5 +1,22 @@
 # TrailTab
 
+
+## Run Phase 2
+
+1. Use Node.js 22 or later. Run `npm ci`.
+2. Copy `.env.example` to `.env`. Set a MongoDB Atlas URI privately and choose `MONGODB_DB=trailtab_demo` only for a dedicated throwaway demo. Never commit the actual environment file.
+3. Run `npm run seed` **only to reset the dedicated demo** to the official ₹8,000 starting data. Run `npm start` and open http://localhost:8000.
+4. To migrate an existing browser ledger, open Express at its original browser origin and use **Trip settings → Import browser trips**. The app will skip trips that are already imported; their browser copies are left intact.
+5. Import [the Postman collection](docs/TrailTab.postman_collection.json). See the [API and data design](docs/phase-2.md), [checkpoint reports and walkthrough](docs/checkpoints.md), and [eight-slide deck](docs/TrailTab-Phase2.pptx).
+
+Checks:
+- `npm test` for the automated suite.
+- `node tests/browser.test.cjs` for the preserved Phase 1 browser regression.
+- `node --env-file=.env scripts/atlas-smoke.cjs` for Atlas smoke verification. It defaults to a separate `trailtab_phase2_test` database. If your Atlas user is scoped to the demo database, set `TRAILTAB_TEST_DB=trailtab_demo` and `MONGODB_DB=trailtab_demo` explicitly. It adds synthetic groups and soft-deletes those groups afterward.
+- Set `TRAILTAB_BROWSER_ATLAS=1` and run `node --env-file=.env tests/browser.test.cjs` for the live Chrome flow in the dedicated demo database.
+- `node --env-file=.env scripts/explain.cjs munnar` compares the natural collection scan with the compound query index.
+
+
 TrailTab is a browser-based expense splitter for group trips. It tracks who paid, how each expense was shared, and what each person owes after refunds and repayments. The app uses Indian rupees (INR) and includes a Munnar sample trip from the HCL Training JavaScript Team Challenge.
 
 ## Run locally
@@ -57,24 +74,3 @@ The browser test requires Node.js 22 or later and a Chromium browser. Set `CHROM
 ```sh
 node tests/browser.test.cjs
 ```
-
-## Phase 2 development branch
-
-Checkpoint 1 runs the existing frontend through Express; it still uses browser storage until the API and migration checkpoints land. This is not yet a Phase 2 submission.
-
-- Use Node.js 22 or newer and run npm ci, then npm start.
-- Open http://localhost:8000 and GET /api/v1/health to check the app and server.
-- For Atlas development, copy .env.example to .env and set MONGODB_URI privately. No live connection is required for npm test.
-- See [Phase 2 API and data design](docs/phase-2.md) for the schema, planned routes and acceptance checks.
-
-### Checkpoint 2 demo reset
-
-Use a dedicated Atlas database or local replica set with transaction support. Set
-`MONGODB_URI` privately in the ignored `.env` file and explicitly set
-`MONGODB_DB=trailtab_demo`. Leave the URI database path empty or use
-`/trailtab_demo`. Keep development and production data out of this database.
-
-`npm run seed` creates indexes first. It then replaces the contents of all eight
-TrailTab collections in one transaction, including audit history and idempotency keys. It restores the
-₹8,000 Munnar sample with four equal participants and no repayments. The command
-reports the total read from MongoDB. The frontend still uses browser storage.

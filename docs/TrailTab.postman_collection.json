@@ -1,0 +1,269 @@
+{
+  "info": {
+    "name": "TrailTab Phase 2",
+    "description": "Run in order against the synthetic trailtab_demo group after npm run seed. Change IDs for other fixtures.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000/api/v1"
+    },
+    {
+      "key": "groupId",
+      "value": "munnar"
+    },
+    {
+      "key": "expenseId",
+      "value": "hotel"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "Read group",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/groups/{{groupId}}"
+      }
+    },
+    {
+      "name": "List expenses",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/expenses?groupId={{groupId}}"
+      }
+    },
+    {
+      "name": "Read a single expense",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/expenses/{{expenseId}}?groupId={{groupId}}"
+      }
+    },
+    {
+      "name": "Add Dinner",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          }
+        ],
+        "url": "{{baseUrl}}/expenses",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"groupId\": \"{{groupId}}\",\n  \"description\": \"Dinner\",\n  \"category\": \"Food\",\n  \"payer\": \"sneha\",\n  \"type\": \"Equal\",\n  \"amount\": 1000,\n  \"rate\": 0,\n  \"participantIds\": [\n    \"rahul\",\n    \"priya\",\n    \"arjun\"\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Sneha repays Rahul",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          }
+        ],
+        "url": "{{baseUrl}}/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"groupId\": \"{{groupId}}\",\n  \"from\": \"sneha\",\n  \"to\": \"rahul\",\n  \"amount\": 500\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Read settlement",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/groups/{{groupId}}/settlement"
+      }
+    },
+    {
+      "name": "Read expense report",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/reports/expenses?groupId={{groupId}}"
+      }
+    },
+    {
+      "name": "Add demo group member",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          }
+        ],
+        "url": "{{baseUrl}}/groups/{{groupId}}/members",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Visitor\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Validate invalid amount (400)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          }
+        ],
+        "url": "{{baseUrl}}/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"groupId\": \"{{groupId}}\",\n  \"from\": \"sneha\",\n  \"to\": \"rahul\",\n  \"amount\": 0\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Reject overpayment (409)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          }
+        ],
+        "url": "{{baseUrl}}/payments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"groupId\": \"{{groupId}}\",\n  \"from\": \"sneha\",\n  \"to\": \"rahul\",\n  \"amount\": 501\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Edit expense on dedicated fixture",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          }
+        ],
+        "url": "{{baseUrl}}/expenses/{{expenseId}}?groupId={{groupId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"description\": \"Updated receipt\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Soft-delete expense on dedicated fixture",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/expenses/{{expenseId}}?groupId={{groupId}}"
+      }
+    },
+    {
+      "name": "Read expense audit",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/auditlogs?recordId={{expenseId}}"
+      }
+    },
+    {
+      "name": "Import a synthetic empty trip",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          }
+        ],
+        "url": "{{baseUrl}}/import",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": 2,\n  \"activeTripId\": \"postman-import-example\",\n  \"trips\": [\n    {\n      \"version\": 1,\n      \"id\": \"postman-import-example\",\n      \"title\": \"Postman import practice\",\n      \"members\": [],\n      \"expenses\": [],\n      \"payments\": [],\n      \"refunds\": [],\n      \"reversals\": []\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
