@@ -1,4 +1,4 @@
-/* Pure Group Financial Health Radar analytics; all money values are integer paise. */
+/* Pure Group Financial Health Radar analytics in the trip currency's minor units. */
 "use strict";
 
 const Radar = (() => {
@@ -8,6 +8,7 @@ const Radar = (() => {
     "Accommodation",
     "Shopping",
     "Entertainment",
+    "OTT",
     "Other",
   ];
 
@@ -21,6 +22,7 @@ const Radar = (() => {
     Fun: "Entertainment",
     Activities: "Entertainment",
     Entertainment: "Entertainment",
+    OTT: "OTT",
     Other: "Other",
   });
 
@@ -37,11 +39,11 @@ const Radar = (() => {
     return Number.isFinite(ms) ? ms : null;
   }
 
-  function formatRupees(paise) {
+  function formatMoney(paise, currency) {
     const abs = Math.abs(Math.round(paise));
     const whole = Math.floor(abs / 100);
     const frac = abs % 100;
-    const prefix = paise < 0 ? "-₹" : "₹";
+    const prefix = (paise < 0 ? "-" : "") + (currency === "INR" ? "₹" : currency + " ");
     return prefix + whole.toLocaleString("en-IN") + (frac ? "." + String(frac).padStart(2, "0") : "");
   }
 
@@ -90,7 +92,7 @@ const Radar = (() => {
     return { items, highest, totalPaise: denominator };
   }
 
-  function analyzeUnusualExpenses(expenses, insightsApi) {
+  function analyzeUnusualExpenses(expenses, insightsApi, formatAmount, minDelta) {
     const sortKey = (e) => {
       const exact = Date.parse(e.createdAt || "");
       if (Number.isFinite(exact)) return exact;
@@ -121,7 +123,6 @@ const Radar = (() => {
         if (previous.length >= 1) {
           const prevAvg = previous.reduce((sum, e) => sum + e.total, 0) / previous.length;
           const prevRatio = prevAvg > 0 ? current.total / prevAvg : 0;
-          const minDelta = 50000; // ₹500 threshold avoids noisy alerts on tiny expenses.
           if (
             (previous.length >= 2 && prevRatio >= 2 && current.total - prevAvg >= minDelta) ||
             (previous.length === 1 && prevRatio >= 2.5 && current.total - prevAvg >= minDelta)
@@ -129,11 +130,11 @@ const Radar = (() => {
             averagePaise = Math.round(prevAvg);
             ratio = Math.round(prevRatio * 10) / 10;
             flaggedReason =
-              formatRupees(current.total) +
+              formatAmount(current.total) +
               " is " +
               ratio +
               "× the average (" +
-              formatRupees(averagePaise) +
+              formatAmount(averagePaise) +
               ") of " +
               previous.length +
               " earlier " +
@@ -151,13 +152,13 @@ const Radar = (() => {
             averagePaise = Math.round(peerAvg);
             ratio = Math.round(peerRatio * 10) / 10;
             flaggedReason =
-              formatRupees(current.total) +
+              formatAmount(current.total) +
               " is " +
               ratio +
               "× the " +
               cat +
               " category average of " +
-              formatRupees(averagePaise) +
+              formatAmount(averagePaise) +
               " across " +
               peers.length +
               " peer expenses.";
@@ -178,13 +179,13 @@ const Radar = (() => {
             averagePaise = Math.round(signal.average);
             ratio = Math.round((current.total / signal.average) * 10) / 10;
             flaggedReason =
-              formatRupees(current.total) +
+              formatAmount(current.total) +
               " is " +
               ratio +
               "× the " +
               cat +
               " category average of " +
-              formatRupees(averagePaise) +
+              formatAmount(averagePaise) +
               ".";
           }
         }
@@ -292,7 +293,7 @@ const Radar = (() => {
     };
   }
 
-  function evaluateHealth(budgetInfo, categoryStats, unusualAlerts, prediction, expenseCount) {
+  function evaluateHealth(budgetInfo, categoryStats, unusualAlerts, prediction, expenseCount, formatAmount) {
     const reasons = [];
     const recommendations = [];
 
@@ -331,7 +332,7 @@ const Radar = (() => {
     if (budgetInfo.configured) {
       if (budgetInfo.status === "exceeded") {
         reasons.push(
-          "Spending has exceeded the budget by " + formatRupees(-budgetInfo.remaining) + " (" + Math.round(util) + "% used).",
+          "Spending has exceeded the budget by " + formatAmount(-budgetInfo.remaining) + " (" + Math.round(util) + "% used).",
         );
       } else if (budgetInfo.status === "full") {
         reasons.push("100% of the trip budget has been used.");
@@ -349,9 +350,9 @@ const Radar = (() => {
     if (prediction.exceedsBudget) {
       reasons.push(
         "Estimated final trip cost (" +
-          formatRupees(prediction.estimatedFinalPaise) +
+          formatAmount(prediction.estimatedFinalPaise) +
           ") exceeds the " +
-          formatRupees(budgetInfo.limit) +
+          formatAmount(budgetInfo.limit) +
           " budget.",
       );
     }
@@ -382,7 +383,7 @@ const Radar = (() => {
       const targetDaily = budgetInfo.remaining > 0 ? Math.floor(budgetInfo.remaining / remainingDays) : 0;
       recommendations.push(
         targetDaily > 0
-          ? "Keep remaining daily spending under " + formatRupees(targetDaily) + "/day to stay within budget."
+          ? "Keep remaining daily spending under " + formatAmount(targetDaily) + "/day to stay within budget."
           : "Avoid non-essential purchases to prevent further budget overrun.",
       );
     }
@@ -401,6 +402,9 @@ const Radar = (() => {
     }
     if ((catByName.get("Entertainment")?.percentage || 0) >= 25 || hasSpiked("Entertainment")) {
       recommendations.push("Prioritize pre-planned activities to control entertainment spending.");
+    }
+    if ((catByName.get("OTT")?.percentage || 0) >= 25 || hasSpiked("OTT")) {
+      recommendations.push("Review subscription costs and upcoming renewals.");
     }
     if ((catByName.get("Accommodation")?.percentage || 0) >= 50) {
       recommendations.push("Accommodation makes up most of the spend; keep variable daily costs low.");
@@ -437,12 +441,14 @@ const Radar = (() => {
 
     const expenses = trip.expenses || [];
     const members = trip.members || [];
+    const currency = trip.baseCurrency || "INR";
+    const formatAmount = amount => formatMoney(amount, currency);
     const refundsByExpense = activeRefundMap(trip);
     const categoryStats = analyzeCategories(expenses, refundsByExpense, netSpentPaise);
-    const unusualAlerts = analyzeUnusualExpenses(expenses, insightsApi);
+    const unusualAlerts = analyzeUnusualExpenses(expenses, insightsApi, formatAmount, currency === "INR" ? 50000 : 0);
     const contributions = analyzeContributions(members, summary.rows, expenses);
     const prediction = analyzePrediction(trip, expenses, netSpentPaise, budgetInfo, options);
-    const health = evaluateHealth(budgetInfo, categoryStats, unusualAlerts, prediction, expenses.length);
+    const health = evaluateHealth(budgetInfo, categoryStats, unusualAlerts, prediction, expenses.length, formatAmount);
 
     return {
       budget: budgetInfo,

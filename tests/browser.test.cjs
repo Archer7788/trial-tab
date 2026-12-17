@@ -27,7 +27,7 @@ async function run() {
     await mongoose.connect(process.env.MONGODB_URI,{dbName:"trailtab_demo",serverSelectionTimeoutMS:5000});
     await Promise.all(Object.values(models).map(m=>m.init()));
   }
-  const server = wantAtlas ? http.createServer(require("../server/app.cjs").createApp({databaseStatus:()=>true})) : http.createServer(async (req, res) => {
+  const server = wantAtlas ? http.createServer(require("../server/app.cjs").createApp({databaseStatus:()=>true,auth:null})) : http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, "http://localhost");
       const local = path.resolve(dist, "." + (url.pathname === "/" ? "/index.html" : url.pathname));
@@ -181,6 +181,13 @@ async function run() {
       assert.equal(data.summary.net,900000);
       assert.equal(data.repaid,50000);
       assert.equal(data.trip.expenses.find(e=>e.description==="Dinner").shares.length,3);
+      await nav("radar");
+      assert.match(await visible(),/Financial Health Radar/);
+      await action("radar-duration");
+      await fill("#radar-duration-form [name=durationDays]","9");
+      await submit("#radar-duration-form"); await delay(400);
+      assert.equal(await isOpen(),false,await visible());
+      assert.match(await visible(),/of 9 days/);
       await screenshot("phase2-atlas-dashboard");
       await command("Page.navigate",{url:origin+"/api/v1/groups/"+fixtureId+"/settlement"});
       for(let i=0;i<24;i++) { await delay(100); if((await visible()).includes("1333.33")) break; }
@@ -192,6 +199,10 @@ async function run() {
     }
     await startBrowser(); await ready();
     assert.match(await visible(),/Munnar field trip/);
+    await nav("radar");
+    assert.match(await visible(),/Financial Health Radar/);
+    assert.match(await visible(),/OTT/);
+    await nav("overview");
     await action("budget-edit"); await fill("#budget-form [name=amount]","20000"); await submit("#budget-form");
     assert.match(await budget(), /40%/);
     await addExpense("Lakeside hike",7000);

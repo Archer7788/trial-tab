@@ -1,6 +1,7 @@
 /* Keep the existing LocalStorage key; version 2 wraps individually saved trips. */
 "use strict";
 const TripStore = (() => {
+  const {categories}=typeof module!=="undefined" && module.exports ? require("./ledger.js") : Ledger;
   const valid = (n) => Number.isSafeInteger(n) && n >= 0;
   const hasDate = (s) => typeof s === "string" && Number.isFinite(Date.parse(s));
   function check(ok) {
@@ -26,7 +27,7 @@ const TripStore = (() => {
     };
     const expenses = t.expenses.map((e) => {
       ident(e);
-      check(members.has(e.payer) && ["Stay","Food","Travel","Fun","Shopping","Transport","Activities","Accommodation","Entertainment","Other"].includes(e.category) &&
+      check(members.has(e.payer) && categories.includes(e.category) &&
         ["Equal","Custom","Percentage"].includes(e.type) && typeof e.description === "string" &&
         [e.base,e.rate,e.surcharge,e.total].every(valid) && e.base + e.surcharge === e.total && e.total > 0);
       return originalShares(e, members) ? e : { ...e, unverifiedShares: true };

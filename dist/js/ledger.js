@@ -1,7 +1,7 @@
 /* Shared by the browser and the dependency-free Node tests. All money is in paise. */
 "use strict";
 const Ledger = (() => {
-  const categories = ["Stay", "Food", "Travel", "Fun", "Shopping", "Other", "Transport", "Activities", "Accommodation", "Entertainment"];
+  const categories = ["Stay", "Food", "Travel", "Fun", "Shopping", "OTT", "Other", "Transport", "Activities", "Accommodation", "Entertainment"];
   const max = BigInt(Number.MAX_SAFE_INTEGER);
   const clean = (value) =>
     String(value ?? "")
@@ -304,7 +304,7 @@ const Ledger = (() => {
       people.get(r.recipient).balance -= amount;
       r.shares.forEach((s) => { people.get(s.member).balance += BigInt(s.amount); });
     });
-    activeRecords(trip, "payment").forEach((p) => {
+    activeRecords(trip, "payment").filter(p=>p.status!=="pending").forEach((p) => {
       people.get(p.from).balance += BigInt(p.amount);
       people.get(p.to).balance -= BigInt(p.amount);
     });
@@ -390,11 +390,11 @@ const Ledger = (() => {
         rows.findIndex((r) => r.id === b.from),
     );
   }
-  function recordPayment(trip, transfer) {
+  function recordPayment(trip, transfer, recordable) {
     const state = summary(trip);
     requireThat(state.unverifiedExpenses === 0,
       "Payments are unavailable while an original expense split is unverified.");
-    const pending = settlements(state.rows);
+    const pending = recordable ?? settlements(state.rows);
     const current = pending.find((p) => p.from === transfer.from && p.to === transfer.to);
     requireThat(current, "This repayment has changed or is already settled. Review the current plan.");
     requireThat(validPositive(transfer.amount) && transfer.amount <= current.amount,

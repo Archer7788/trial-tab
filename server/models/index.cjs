@@ -1,6 +1,7 @@
 "use strict";
 const {Schema, model} = require("mongoose");
 const {clean, categories} = require("../../dist/js/ledger.js");
+const {codes}=require("../../dist/js/currency.js");
 
 const text = {type: String, required: true, trim: true};
 const integer = {type: Number, required: true, min: 0, validate: Number.isSafeInteger};
@@ -17,6 +18,7 @@ const date = {
 const group = new Schema({
   _id: text, title: text,
   ownerId: {type: String, immutable: true},
+  baseCurrency:{type:String,enum:codes,default:"INR",immutable:true},
   importKey: {type: String, immutable: true},
   budgetPaise: {type: Number, min: 1, default: null,
     validate: value => value === null || Number.isSafeInteger(value)},
@@ -41,8 +43,11 @@ function scoped(fields) {
 }
 
 const member = scoped({
+  accountEmail: String,
   name: {...text, set: clean}, normalizedName: text, displayOrder: integer, isDeleted: deleted,
 });
+member.index({groupId:1,accountEmail:1},{unique:true,partialFilterExpression:{accountEmail:{$type:"string"}}});
+member.index({accountEmail:1,isDeleted:1,groupId:1});
 member.pre("validate", function () {
   this.normalizedName = this.name?.toLocaleLowerCase("en-IN");
 });
@@ -66,6 +71,10 @@ function matchesTotal(shares, amount) {
 }
 
 const expense = scoped({
+  recurringSourceId:String,
+  fx:{type:new Schema({
+    from:{...text,enum:codes},to:{...text,enum:codes},amountMinor:positive,rate:text,date,
+  },{_id:false}),default:undefined},
   description: text, category: {...text, enum: categories}, payerId: text,
   participantIds: {type: [text], required: true},
   splitMethod: {...text, enum: ["Equal", "Custom", "Percentage"]},
@@ -87,11 +96,26 @@ expense.pre("validate", function () {
   }
 });
 expense.index({groupId: 1, createdAt: -1});
+expense.index({groupId:1,recurringSourceId:1,date:1},{unique:true,partialFilterExpression:{recurringSourceId:{$type:"string"}}});
+
+const subscription=scoped({
+  cadence:{...text,enum:["monthly","yearly"]},nextDate:date,
+  billingDay:{...positive,max:31},paused:{type:Boolean,default:false},
+});
 
 const payment = scoped({
+  status:{type:String,enum:["pending","confirmed"],default:"confirmed"},
+  receiverEmail:String,
+  receivedAt:Date,
   senderId: text, receiverId: {...text, validate(value) { return value !== this.senderId; }},
   amountPaise: positive, date, metadata: Schema.Types.Mixed, isDeleted: deleted,
 });
+const evidence = new Schema({
+  groupId:text,kind:{...text,enum:["expense","payment"]},recordId:text,
+  contentType:{...text,enum:["image/png","image/jpeg","image/webp"]},
+  bytes:{type:Buffer,required:true,select:false},
+});
+evidence.index({groupId:1,kind:1,recordId:1},{unique:true});
 const refund = scoped({
   expenseId: text, expenseDescription: text, recipientId: text, amountPaise: positive, date,
   metadata:Schema.Types.Mixed, shares: {type: [share], required: true, validate(value) { return matchesTotal(value, this.amountPaise); }},
@@ -126,5 +150,6 @@ module.exports = {
   Group: model("Group", group), Member: model("Member", member),
   Expense: model("Expense", expense), Payment: model("Payment", payment),
   Refund: model("Refund", refund), Reversal: model("Reversal", reversal),
+  Evidence: model("Evidence",evidence), Subscription:model("Subscription",subscription),
   AuditLog: model("AuditLog", audit), IdempotencyKey: model("IdempotencyKey", idempotency),
 };

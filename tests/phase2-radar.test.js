@@ -14,7 +14,7 @@ test("Radar handles empty groups and missing budgets safely", () => {
   const report = Radar.analyze(trip, {ledger: Ledger, insights: Insights});
   assert.equal(report.budget.configured, false);
   assert.equal(report.budget.spent, 0);
-  assert.equal(report.categories.items.length, 6);
+  assert.equal(report.categories.items.length, 7);
   assert.equal(report.categories.highest, null);
   assert.equal(report.contributions.highest, null);
   assert.deepEqual(report.unusual, []);

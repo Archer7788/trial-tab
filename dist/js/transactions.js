@@ -3,7 +3,7 @@
 /* Transaction dialogs share the dashboard's native dialog, controls and storage guard. */
 const TrailTransactions = ({
   getTrip, commit, modal, close, notify, showError, btn, actions,
-  heading, money, esc, name, pair,
+  heading, money, esc, name, pair, proofAction, canManage, currencyLabel, recordSentPayment,
 }) => {
   let expenseId, payment, confirmation;
   const field = (selector) => document.querySelector("#dialog " + selector);
@@ -32,7 +32,7 @@ const TrailTransactions = ({
     return date.toISOString();
   };
   const amountInput = (label, value = "") =>
-    '<label>' + label + ' (₹)<input name="amount" inputmode="decimal" placeholder="0.00" ' +
+    '<label>' + label + ' ('+currencyLabel()+')<input name="amount" inputmode="decimal" placeholder="0.00" ' +
     'maxlength="17" value="' + esc(value) + '" required></label>';
   const dateInput = (label, value = defaultDate()) =>
     '<label>' + label + '<input type="datetime-local" name="date" value="' +
@@ -106,8 +106,10 @@ const TrailTransactions = ({
       '<label>Transaction reference or notes (optional)<input name="notes" maxlength="200"></label>' +
       '<div class="details-total"><span>Remaining on this suggestion</span>' +
       '<strong id="tx-payment-remaining" aria-live="polite"></strong></div>' +
-      '<p class="help">The settlement plan is recalculated after payment.</p>' +
-      actions("Confirm payment") + "</form>");
+      (getTrip().access?.signInEnabled ?
+        '<p class="help">Balances update after the receiver marks this payment as received.</p>' :
+        '<p class="help">The settlement plan is recalculated after payment.</p>') +
+      actions(getTrip().access?.signInEnabled ? "Record as sent" : "Confirm payment") + "</form>");
     handleInput();
   }
 
@@ -149,13 +151,15 @@ const TrailTransactions = ({
           ?.find((entry) => entry.id === id);
         if (!transaction || Ledger.isReversed(getTrip(), kind, id))
           throw new Error("This transaction is no longer active.");
-        confirmation = {kind, id};
-        modal(kind === "refund" ? "Reverse this refund?" : "Undo this payment?",
+        const pending=transaction.status==="pending";
+        confirmation = {kind, id, pending};
+        modal(kind === "refund" ? "Reverse this refund?" : pending ? "Cancel this pending payment?" : "Undo this payment?",
           '<div class="settle-receipt"><strong>' + money(transaction.amount) + "</strong>" +
           (kind === "refund" ? '<span>' + esc(transaction.expenseDescription) + "</span>" :
             pair(transaction.from, transaction.to)) + "</div>" +
-          '<p class="help dialog-more">The transaction will remain in activity history. Its effect on balances will be undone.</p>' +
-          actions(kind === "refund" ? "Reverse refund" : "Undo payment", "tx-reversal-confirm"));
+          '<p class="help dialog-more">'+(pending ? "The cancelled payment will remain in activity history." :
+            "The transaction will remain in activity history. Its effect on balances will be undone.")+"</p>" +
+          actions(kind === "refund" ? "Reverse refund" : pending ? "Cancel payment" : "Undo payment", "tx-reversal-confirm"));
         return true;
       }
       case "tx-reversal-confirm": {
@@ -164,7 +168,7 @@ const TrailTransactions = ({
         confirmation = null;
         try {
           await save((trip) => Ledger.reverseTransaction(trip, snapshot.kind, snapshot.id),
-            snapshot.kind === "refund" ? "Refund reversed." : "Payment reversed.");
+            snapshot.kind === "refund" ? "Refund reversed." : snapshot.pending ? "Pending payment cancelled." : "Payment reversed.");
         } catch (error) {
           confirmation = snapshot;
           throw error;
@@ -204,7 +208,8 @@ const TrailTransactions = ({
       if (submit.disabled) return true;
       submit.disabled = true;
       try {
-        await save((trip) => Ledger.recordPayment(trip, {...data, due: payment.amount}), "Payment recorded. Member balances updated.");
+        if(getTrip().access?.signInEnabled) await recordSentPayment(data);
+        else await save((trip) => Ledger.recordPayment(trip, {...data, due: payment.amount}), "Payment recorded. Member balances updated.");
       } catch (error) {
         if (form.isConnected) submit.disabled = false;
         throw error;
@@ -254,12 +259,14 @@ const TrailTransactions = ({
       const refund = entry.kind === "refund";
       const reversal = reversalFor(entry.kind, entry.id);
       const reversed = Ledger.isReversed(trip, entry.kind, entry.id);
+      const pending=!refund && entry.status==="pending";
       const description = refund
         ? esc(entry.expenseDescription || "Original expense") + ' · received by ' + esc(lookup(entry.recipient))
-        : esc(lookup(entry.from)) + " paid " + esc(lookup(entry.to));
+        : esc(lookup(entry.from)) + (pending ? " sent to " : " paid ") + esc(lookup(entry.to));
       const extra = [
         entry.method && "Method: " + esc(entry.method),
         entry.notes && "Notes: " + esc(entry.notes),
+        entry.receivedAt && "Received " + esc(dateText(entry.receivedAt)),
         reversal && "Reversed " + esc(dateText(reversal.date)),
       ].filter(Boolean);
       const receiptSummary = !refund && Number.isSafeInteger(entry.due)
@@ -270,14 +277,15 @@ const TrailTransactions = ({
         '</span><strong>' + money(entry.amount) +
         '</strong></div><div class="transfer-line"><small>' +
         (refund ? "Refund" : "Repayment") + " · " + esc(dateText(entry.date)) +
-        '</small><span class="pending-tag">' + (reversed ? "Reversed" : "Active") +
+        '</small><span class="pending-tag">' + (reversed ? (pending ? "Cancelled" : "Reversed") : pending ? "Awaiting receipt" : refund ? "Active" : "Received") +
         "</span></div>" + receiptSummary +
         (extra.length ? "<small>" + extra.join("<br>") + "</small>" : "") +
         (refund ? "<details><summary>Individual refund shares</summary>" +
           shareRows(entry.shares || []) + "</details>" : "") +
-        (!reversed ? '<div class="card-bottom">' +
-          plainButton(refund ? "tx-reverse-refund" : "tx-reverse-payment",
-            refund ? "Reverse Refund" : "Undo Payment", entry.id) + "</div>" : "") +
+        '<div class="card-bottom">'+(refund ? "" : proofAction("payment",entry))+
+        (!reversed && entry.canReceive ? plainButton("mark-received","Mark as received",entry.id) : "")+
+        (!reversed && (canManage() || (pending && entry.from===trip.access?.memberId)) ? plainButton(refund ? "tx-reverse-refund" : "tx-reverse-payment",
+            refund ? "Reverse Refund" : pending ? "Cancel pending payment" : "Undo Payment", entry.id) : "")+"</div>" +
         "</article>";
     }).join("");
     return '<section class="panel">' + heading("Activity history", "clock") +

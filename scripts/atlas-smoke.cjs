@@ -16,7 +16,7 @@ async function run() {
     "Use a disposable Phase 2 test database or explicitly select the configured demo database.");
   await mongoose.connect(uri,{dbName,serverSelectionTimeoutMS:6000});
   await Promise.all(Object.values(models).map(m=>m.init()));
-  const server=createApp({databaseStatus:()=>true}).listen(0,"127.0.0.1");
+  const server=createApp({databaseStatus:()=>true,auth:null}).listen(0,"127.0.0.1");
   await once(server,"listening");
   const base="http://127.0.0.1:"+server.address().port+"/api/v1";
   async function request(path,method="GET",body,key) {

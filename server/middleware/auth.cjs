@@ -34,7 +34,10 @@ function createAuth(env=process.env) {
       if(!error && uuid.test(user?.id ?? "") && !user.is_anonymous &&
          user.identities?.some(identity=>identity.provider==="google")) {
         const ownerId=user.id.toLowerCase();
-        req.account={ownerId,includeLegacy:ownerId===legacyOwner};
+        const google=user.identities.find(identity=>identity.provider==="google");
+        const email=google.identity_data?.email_verified===true && typeof google.identity_data.email==="string"
+          ? google.identity_data.email.trim().toLowerCase() : undefined;
+        req.account={ownerId,includeLegacy:ownerId===legacyOwner,email};
         return next();
       }
       if(error && (error.name==="AuthRetryableFetchError" || error.status>=500 || error.status===429)) {

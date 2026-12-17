@@ -14,6 +14,7 @@
     move: "M3 7h16m-4-4 4 4-4 4m6 6H5m4-4-4 4 4 4",
     arrow: "M4 12h15m-5-5 5 5-5 5",
     book: "M4 4h14a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V4Zm0 13h16M8 5v11",
+    ott: "M3 5h18v12H3zM8 21h8m-6-13 5 3-5 3z",
     stay: "M3 20V7m18 13v-8H3m3 0V7h6v5m0-5h5a4 4 0 0 1 4 4M3 17h18",
     accommodation: "M3 20V7m18 13v-8H3m3 0V7h6v5m0-5h5a4 4 0 0 1 4 4M3 17h18",
     food: "M4 3v5c0 4 6 4 6 0V3M7 3v18m11 0v-8h-4c0-5 1-9 4-10v10",
@@ -57,12 +58,14 @@
         })[c],
     );
   const nf = new Intl.NumberFormat("en-IN");
-  const money = (paise) => {
+  const baseCurrency=()=>trip?.baseCurrency || "INR";
+  const currencyLabel=()=>baseCurrency()==="INR" ? "₹" : baseCurrency();
+  const money = (paise,currency=baseCurrency()) => {
     const n = BigInt(Math.abs(paise));
     const coins = n % 100n;
     return (
       (paise < 0 ? "−" : "") +
-      "₹" +
+      (currency==="INR" ? "₹" : currency+" ") +
       nf.format(n / 100n) +
       (coins ? "." + String(coins).padStart(2, "0") : "")
     );
@@ -98,6 +101,7 @@
   const loadTrip = (raw) => TripStore.parse(raw);
   function selectBook(next) { book = next; trip = TripStore.active(book); }
   let remote = false, remoteView = null, remoteHealth = null, pendingWrite = false;
+  const canManage=()=>trip?.access?.owner!==false;
   function initLocal() {
   try { previous = localStorage.getItem(storageKey); } catch { canStore = false; }
   try {
@@ -204,6 +208,7 @@
     toastTimer = setTimeout(() => ($("#toast").textContent = ""), 4200);
   }
   const btn = (action, label, style = "pine", symbol = "") =>
+    !canManage() && ["expense","budget-edit","members","radar-duration"].includes(action) ? "" :
     '<button type="button" class="btn ' +
     style +
     '" data-action="' +
@@ -227,7 +232,7 @@
     money(value) +
     "</strong></div>";
   const pct = new Intl.NumberFormat("en-IN", {maximumFractionDigits:2});
-  const decimalText = (paise) => {const n=BigInt(paise);return String(n/100n)+"."+String(n%100n).padStart(2,"0");};
+  const {decimalText}=TrailCurrency;
   let lastBudgetTrip, lastBudgetWidth;
   function budgetPanel(s) {
     const b = Insights.budget(trip, s.net);
@@ -254,7 +259,7 @@
         : '<p class="budget-empty">Set a spending limit for this trip. Net spending so far: <strong>'+money(b.spent)+'</strong>.</p>') + "</section>";
   }
   function budgetForm() {
-    modal("Trip budget", '<form id="budget-form" class="fields" novalidate><label>Total budget (₹)<input name="amount" inputmode="decimal" value="' +
+    modal("Trip budget", '<form id="budget-form" class="fields" novalidate><label>Total budget ('+currencyLabel()+')<input name="amount" inputmode="decimal" value="' +
       (trip.budget ? decimalText(trip.budget) : "") + '" placeholder="20000" required></label>' +
       '<p class="help">Refunds reduce spending. Group repayments don’t affect the budget.</p>' +
       actions("Save budget") + (trip.budget ? btn("budget-remove","Remove budget","outline") : "") + '</form>');
@@ -387,6 +392,8 @@
     );
   }
   function transfers(full = false) {
+    const signedIn=trip.access?.signInEnabled;
+    const canRecord=p=>!signedIn || (p.from===trip.access.memberId && trip.members.some(m=>m.id===p.to && m.linked && !m.archived));
     let list = pending
       .map(
         (p, i) =>
@@ -394,16 +401,18 @@
           pair(p.from, p.to) +
           "<strong>" +
           money(p.amount) +
-          '</strong></div><div class="transfer-line"><span class="pending-tag">Pending</span><button class="chip" data-action="settle" data-index="' +
+          '</strong></div><div class="transfer-line"><span class="pending-tag">Due</span>' + (canRecord(p) ? '<button class="chip" data-action="settle" data-index="' +
           i +
           '">' +
           icon("check") +
-          "Record payment</button></div></div>",
+          "Record payment</button>" :
+          signedIn && p.from===trip.access.memberId ? "<small>Receiver needs a linked Google account</small>" : "")+"</div></div>",
       )
       .slice(0, full ? undefined : 3);
     let body = pending.length
       ? '<div class="pending-list">' + list.join("") + "</div>"
-      : '<div class="empty complete"><strong>' +
+      : remoteView?.awaitingReceipt ? '<div class="empty"><p>Payments are awaiting receiver confirmation. See activity history.</p></div>' :
+        '<div class="empty complete"><strong>' +
         icon("check") +
         (trip.expenses.length ? "All expenses settled" : "No repayments yet") +
         "</strong><p>" +
@@ -419,6 +428,8 @@
         '<span class="meta-count">' + pending.length + " open</span>",
       ) +
       body +
+      (signedIn && canManage() && pending.length && !trip.access.memberId ?
+        '<p class="help">Link your Google account to your own entry under Manage members to record payments.</p>' : "")+
       (!full
         ? '<div class="card-bottom"><a class="link-btn" href="#settlements">View settlements &amp; history</a></div>'
         : "") +
@@ -465,6 +476,7 @@
     Accommodation: "#1c4233",
     Shopping: "#8b4b75",
     Entertainment: "#5c5f9b",
+    OTT: "#156a65",
     Other: "#7f7965",
   };
   const radarBadgeClass = (status) =>
@@ -651,7 +663,7 @@
             (e) => filter === "All" || e.category === filter,
           ),
           true,
-        );
+        ) + subscriptionPanel();
     if (view === "settlements")
       dashboard.innerHTML =
         pageHeader("Settle the trip") +
@@ -678,6 +690,7 @@
     window.scrollTo(0, 0);
   });
   function modal(title, body) {
+    clearProofPreview();
     $("#dialog-body").innerHTML =
       '<div class="form-head"><h2 id="dialog-title" class="compact-title">' +
       esc(title) +
@@ -719,7 +732,8 @@
               '<span class="person member-pill">' +
               avatar(m, i) +
               esc(m.name) + (m.archived ? " (archived)" : "") +
-              '<button type="button" class="link-btn" data-action="member-archive" data-id="' + esc(m.id) + '">' + (m.archived ? "Restore" : "Archive") + "</button></span>",
+              '<button type="button" class="link-btn" data-action="member-archive" data-id="' + esc(m.id) + '">' + (m.archived ? "Restore" : "Archive") + "</button>" +
+              (trip.access?.signInEnabled && !m.archived ? '<button type="button" class="link-btn" data-action="link-account" data-id="'+esc(m.id)+'">'+ (m.linked ? "Edit Google access" : "Link Google account")+"</button>" : "")+"</span>",
           )
           .join("") +
         '</div><form id="member-form" class="fields" novalidate><label>Member name<input name="name" placeholder="e.g. Ananya" maxlength="40" required></label><p class="help">Archived members are excluded from new expenses. Earlier shares and payment history stay with the original group.</p><div class="form-actions">' +
@@ -727,17 +741,51 @@
         '<button type="submit" class="btn pine">Add member</button></div></form>',
     );
   }
-  let editExpenseId = null, expenseDraft = null, openedReceipt = null;
+  let proofUrl;
+  function clearProofPreview() {
+    if(proofUrl) URL.revokeObjectURL(proofUrl);
+    proofUrl=undefined;
+  }
+  dialog.addEventListener("close",clearProofPreview);
+  function proofAction(kind,record) {
+    if(!remote) return "";
+    const payer=kind==="expense" ? record.payer : record.from;
+    if(!record.hasProof && !canManage() && trip.access?.memberId!==payer) return "";
+    return '<button type="button" class="btn outline" data-action="proof" data-kind="'+kind+
+      '" data-id="'+esc(record.id)+'">'+(record.hasProof ? "View screenshot" : "Attach screenshot")+"</button>";
+  }
+  async function openProof(kind,id) {
+    const record=(kind==="expense" ? trip.expenses : trip.payments).find(entry=>entry.id===id);
+    if(!record) throw Error("This transaction is no longer available.");
+    const payer=kind==="expense" ? record.payer : record.from;
+    const groupId=trip.id;
+    const canUpload=canManage() || trip.access?.memberId===payer;
+    modal("Transaction screenshot",
+      (record.hasProof ? '<img id="proof-preview" class="proof-preview" alt="Transaction screenshot" hidden>' : "")+
+      (canUpload ? '<form id="proof-form" class="fields" data-kind="'+kind+'" data-id="'+esc(id)+'">'+
+        '<label>Screenshot (PNG, JPEG or WebP, up to 2 MB)<input name="image" type="file" accept="image/png,image/jpeg,image/webp" required></label>'+
+        actions(record.hasProof ? "Replace screenshot" : "Upload screenshot")+"</form>" : btn("close","Done","outline")));
+    const preview=$("#proof-preview");
+    if(preview) {
+      const image=await TrailAPI.readProof(groupId,kind,id);
+      if(!preview.isConnected || !dialog.open) return;
+      proofUrl=URL.createObjectURL(image);
+      preview.src=proofUrl;
+      preview.hidden=false;
+    }
+  }
+  let editExpenseId = null, expenseDraft = null, openedReceipt = null, fxQuote=null;
   const editTarget = () => trip.expenses.find((e) => e.id === editExpenseId);
   const expenseMembers = () => editTarget()
     ? editTarget().shares.map((s) => trip.members.find((m) => m.id === s.member))
     : trip.members.filter((m) => !m.archived);
   async function saveExpense(input, confirmed = false) {
     const existing = editTarget();
-    const draft = Ledger.buildExpense({...trip,payerId:existing?.payer,members:expenseMembers()}, input, Boolean(existing));
+    const converted=expenseInBase(input,confirmed ? expenseDraft.quote : fxQuote);
+    const draft = Ledger.buildExpense({...trip,payerId:existing?.payer,members:expenseMembers()}, converted, Boolean(existing));
     const signal = Insights.detect(trip, draft, {excludeId:editExpenseId});
     if (!confirmed && (signal.duplicate || signal.high)) {
-      expenseDraft = input;
+      expenseDraft = {...input,quote:fxQuote};
       const line = (label,e) => '<div><dt>'+label+'</dt><dd><strong>'+esc(e.description)+
         '</strong><small>'+esc(e.category)+' · '+esc(name(e.payer))+' · '+money(e.total)+
         (e.createdAt ? ' · '+esc(new Date(e.createdAt).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"})) : "")+'</small></dd></div>';
@@ -749,7 +797,10 @@
         '</dl><div class="form-actions">'+btn("close","Cancel","outline")+btn("expense-revise","Edit Expense","outline")+btn("expense-continue","Add Anyway")+'</div>');
       return;
     }
-    await commit((t) => {Ledger.saveExpense(t,input,editExpenseId);});
+    await commit((t) => {
+      const saved=Ledger.saveExpense(t,converted,editExpenseId);
+      if(converted.fxInput) saved.fxInput=converted.fxInput;
+    });
     expenseDraft = null; editExpenseId = null; filter = "All";
     render(); dialog.close();
     notify(existing ? "Expense updated." : "Expense added to the ledger.");
@@ -758,6 +809,7 @@
     editExpenseId = id;
     if (!draft) expenseDraft = null;
     const existing = editTarget();
+    fxQuote=draft?.quote ?? existing?.fx ?? null;
     if (id && (!existing || existing.unverifiedShares || Ledger.activeRefunds(trip).some((f) => f.expenseId === id)))
       throw Error("This receipt cannot be edited while it has active refunds or missing original shares.");
     const participants = expenseMembers();
@@ -768,7 +820,9 @@
     }
     modal(
       existing ? "Edit expense" : "Add expense",
-      '<form id="expense-form" class="fields" novalidate><label>Description<input name="description" maxlength="80" placeholder="e.g. Tea garden lunch" required></label><div class="two"><label>Base amount (₹)<input name="amount" inputmode="decimal" placeholder="0.00"></label><label>Tax / tip (%)<input name="rate" inputmode="decimal" placeholder="0" value="0"></label></div><div class="two"><label>Paid by<select name="payer">' +
+      '<form id="expense-form" class="fields" novalidate><label>Description<input name="description" maxlength="80" placeholder="e.g. Tea garden lunch" required></label>'+
+        (remote ? '<label>Receipt currency<select name="currency">'+TrailCurrency.codes.map(code=>'<option'+(code===baseCurrency() ? " selected" : "")+'>'+code+'</option>').join("")+'</select></label><p id="exchange-note" class="help" role="status" hidden></p>' : "")+
+        '<div class="two"><label>Base amount <span id="amount-currency">('+currencyLabel()+')</span><input name="amount" inputmode="decimal" placeholder="0.00"></label><label>Tax / tip (%)<input name="rate" inputmode="decimal" placeholder="0" value="0"></label></div><div class="two"><label>Paid by<select name="payer">' +
         (remote ? trip.members.filter(m=>!m.archived || m.id===existing?.payer) : participants)
           .map(
             (m) =>
@@ -801,21 +855,45 @@
               '" inputmode="decimal" value="0"></label>',
           )
           .join("") +
-        '</div><div id="custom-total" class="receipt-line"></div></div><div class="details-total"><span>Total with tax / tip</span><strong id="preview-total">₹0</strong></div>' +
+        '</div><div id="custom-total" class="receipt-line"></div></div><div class="details-total"><span>Total with tax / tip</span><strong id="preview-total">'+money(0)+'</strong></div>' +
         actions("Save expense") +
         "</form>",
     );
     const f = $("#expense-form");
     const values = draft || (existing && {
-      description:existing.description,amount:decimalText(existing.base),rate:decimalText(existing.rate),
+      description:existing.description,amount:decimalText(existing.fx?.amountMinor ?? existing.base),
+      currency:existing.fx?.from ?? baseCurrency(),rate:decimalText(existing.rate),
       payer:existing.payer,category:existing.category,type:existing.type,
       custom:Object.fromEntries(existing.shares.map((s) => [s.member,decimalText(existing.type === "Percentage" ? s.weight ?? 0 : s.base)])),
     });
     if (values) {
       if (values.participantIds) f.querySelectorAll('[name=participantIds]').forEach(el=>{el.checked=values.participantIds.includes(el.value);});
       for (const field of ["description","amount","rate","payer","category","type"]) f.elements[field].value = values[field];
+      if(f.elements.currency) f.elements.currency.value=values.currency ?? baseCurrency();
       f.querySelectorAll("[data-member]").forEach((el)=>{el.value=values.custom?.[el.dataset.member] ?? "0";});
       updatePreview();
+    }
+  }
+  function expenseInBase(input,quote) {
+    if(!input.currency || input.currency===baseCurrency()) return input;
+    if(quote?.from!==input.currency || quote.to!==baseCurrency()) throw Error("Wait for the exchange rate before saving.");
+    const amount=TrailCurrency.convert(Ledger.decimal(input.amount),quote.rate);
+    return {...input,amount:decimalText(amount),fxInput:{currency:input.currency,amount:input.amount,rate:quote.rate}};
+  }
+  async function updateExchange(form) {
+    const from=form.elements.currency.value,to=baseCurrency();
+    const historical=editTarget()?.fx;
+    fxQuote=historical?.from===from ? historical : null;
+    updatePreview();
+    if(from===to || fxQuote) return;
+    try {
+      const quote=await TrailAPI.request("/exchange-rate?"+new URLSearchParams({from,to}));
+      if(!form.isConnected || form.elements.currency.value!==from) return;
+      fxQuote=quote;
+      updatePreview();
+    } catch(error) {
+      if(!form.isConnected || form.elements.currency.value!==from) return;
+      $("#exchange-note").textContent=error.message;
     }
   }
   function inputExpense() {
@@ -833,17 +911,25 @@
   function updatePreview() {
     const existing = editTarget();
     const input = inputExpense();
+    $("#amount-currency").textContent="("+(input.currency ?? currencyLabel())+")";
+    const exchange=$("#exchange-note");
+    if(exchange) {
+      exchange.hidden=input.currency===baseCurrency();
+      exchange.textContent=fxQuote?.from===input.currency ?
+        "1 "+fxQuote.from+" = "+fxQuote.rate+" "+fxQuote.to+" · "+fxQuote.date :
+        "Loading exchange rate…";
+    }
     $("#custom-fields").hidden = input.type === "Equal";
-    $("#split-help").textContent = input.type === "Percentage" ? "Enter each member’s percentage. Shares must total 100%." : "Enter each member’s rupee share before tax or tip. Enter 0 for anyone sitting out.";
+    $("#split-help").textContent = input.type === "Percentage" ? "Enter each member’s percentage. Shares must total 100%." : "Enter each member’s share in "+baseCurrency()+" before tax or tip. Enter 0 for anyone sitting out.";
     try {
       const e = Ledger.buildExpense({...trip,payerId:existing?.payer,members:expenseMembers()}, {
-        ...input,
+        ...expenseInBase(input,fxQuote),
         type: "Equal",
         description: "Preview",
       }, Boolean(editTarget()));
       $("#preview-total").textContent = money(e.total);
     } catch {
-      $("#preview-total").textContent = input.amount ? "—" : "₹0";
+      $("#preview-total").textContent = input.amount ? "—" : money(0);
     }
     if (input.type !== "Equal") {
       try {
@@ -851,7 +937,7 @@
           (n, x) => n + Ledger.decimal(x || "0"),
           0,
         );
-        const base = Ledger.decimal(input.amount || "0");
+        const base = input.type==="Percentage" ? 0 : Ledger.decimal(expenseInBase(input,fxQuote).amount || "0");
         $("#custom-total").textContent =
           input.type === "Percentage" ? "Assigned " + pct.format(defined/100) + "% of 100%" : "Assigned " + money(defined) + " of " + money(base);
       } catch {
@@ -868,7 +954,10 @@
       ["Paid by", esc(name(e.payer))],
       ["Category", esc(e.category)],
       ["Split type", e.type],
+      ...(e.category==="OTT" && e.date ? [["Billing date",esc(e.date)]] : []),
       ["Base amount", money(e.base)],
+      ...(e.fx ? [["Original amount",money(e.fx.amountMinor,e.fx.from)],
+        ["Exchange rate",esc("1 "+e.fx.from+" = "+e.fx.rate+" "+e.fx.to+" · "+e.fx.date)]] : []),
       ["Tax / tip (" + e.rate / 100 + "%)", money(e.surcharge)],
     ];
     const details = (entries) =>
@@ -887,11 +976,43 @@
         (e.unverifiedShares ? '<p class="help">Original shares are unknown. This receipt cannot be edited or refunded.</p>' : details(e.shares.map((s) => [esc(name(s.member)), money(s.amount)]))) +
         '<div class="form-actions">' +
         btn("close", "Done", "outline") +
-        (!locked && !e.unverifiedShares ? btn("expense-edit","Edit expense","outline") : "") +
-        (locked ? '<p class="help">Reverse active refunds before editing or deleting.</p>' : "") +
-        (!locked ? btn("expense-delete","Delete expense","outline") : "") + tx.receiptActions(e) +
+        proofAction("expense",e) +
+        (remote && canManage() && e.category==="OTT" && !e.recurringSourceId && !e.unverifiedShares
+          ? subscriptionButton("Configure billing","subscription-edit",e.id) : "")+
+        (canManage() && !locked && !e.unverifiedShares ? btn("expense-edit","Edit expense","outline") : "") +
+        (canManage() && locked ? '<p class="help">Reverse active refunds before editing or deleting.</p>' : "") +
+        (canManage() && !locked ? btn("expense-delete","Delete expense","outline") : "") + (canManage() ? tx.receiptActions(e) : "") +
         "</div>",
     );
+  }
+  const subscriptionPath=id=>TrailAPI.group(trip.id)+"/subscriptions/"+encodeURIComponent(id);
+  const subscriptionButton=(label,action,id)=>'<button type="button" class="btn outline" data-action="'+action+
+    '" data-id="'+esc(id)+'">'+label+"</button>";
+  function subscriptionPanel() {
+    if(!trip.subscriptions?.length) return "";
+    const today=new Date().toISOString().slice(0,10);
+    const cards=trip.subscriptions.map(plan=>{
+      const receipt=trip.expenses.find(e=>e.id===plan.id);
+      if(!receipt) return "";
+      const due=plan.nextDate<=today;
+      return '<article class="transfer"><div class="transfer-line"><strong>'+esc(receipt.description)+
+        "</strong><span>"+money(receipt.total)+"</span></div><small>"+esc(plan.cadence)+
+        " · "+(plan.paused ? "Paused" : due ? "Bill due" : "Next bill")+" · "+esc(plan.nextDate)+"</small>"+
+        (canManage() ? '<div class="card-bottom">'+subscriptionButton("Edit schedule","subscription-edit",plan.id)+
+          subscriptionButton(plan.paused ? "Resume" : "Pause","subscription-toggle",plan.id)+
+          (!plan.paused && due ? subscriptionButton("Record bill","subscription-record",plan.id) : "")+
+          "</div>" : "")+"</article>";
+    }).join("");
+    return '<section class="panel subscriptions">'+heading("OTT subscriptions","ott")+
+      '<div class="pending-list">'+cards+"</div></section>";
+  }
+  function editSubscription(id) {
+    const plan=trip.subscriptions.find(entry=>entry.id===id);
+    modal("OTT billing schedule",'<form class="fields" id="subscription-form" data-id="'+esc(id)+'">'+
+      '<label>Billing interval<select name="cadence"><option value="monthly">Monthly</option><option value="yearly"'+
+      (plan?.cadence==="yearly" ? " selected" : "")+'>Yearly</option></select></label>'+
+      '<label>Next billing date<input type="date" name="nextDate" required value="'+esc(plan?.nextDate)+'"></label>'+
+      actions("Save schedule")+"</form>");
   }
   function settings() {
     modal(
@@ -901,14 +1022,23 @@
         book.trips.map((t) => '<option value="' + esc(t.id) + '"' + (t.id === trip.id ? " selected" : "") + ">" + esc(t.title) + "</option>").join("") +
         '</select></label><button class="btn outline" type="submit">Open trip</button></form>' +
         (remote ? btn("remote-import","Import browser trips","outline","book") + btn("remote-report","Expense report","outline","wallet") : "") +
-        btn("budget-edit", "Trip budget", "outline", "wallet") +
-        btn("members", "Manage members", "outline", "group") +
+        (canManage() ? btn("budget-edit", "Trip budget", "outline", "wallet") +
+        btn("members", "Manage members", "outline", "group") : "") +
         btn("new-form", "Start an empty trip", "outline", "flag") +
         btn("restore-form", "Restore challenge sample", "outline", "reset") +
         "</div>",
     );
   }
-  const tx = TrailTransactions({getTrip:()=>trip,commit,modal,close:()=>dialog.close(),notify,showError,btn,actions,heading,icon,money,esc,name,pair});
+  async function recordSentPayment(payment) {
+    const groupId=trip.id;
+    await TrailAPI.request("/payments","POST",{
+      ...payment,groupId,amount:decimalText(payment.amount),
+    });
+    await loadRemote(groupId);
+    dialog.close();
+    notify("Payment recorded. Waiting for the receiver.");
+  }
+  const tx = TrailTransactions({getTrip:()=>trip,commit,modal,close:()=>dialog.close(),notify,showError,btn,actions,heading,icon,money,esc,name,pair,proofAction,canManage,currencyLabel,recordSentPayment});
   document.addEventListener("click", async (event) => {
     const b = event.target.closest("[data-action]");
     if (!b) return;
@@ -951,6 +1081,50 @@
         case "receipt":
           receipt(trip.expenses.find((e) => e.id === b.dataset.id));
           break;
+        case "proof":
+          await openProof(b.dataset.kind,b.dataset.id);
+          break;
+        case "mark-received": {
+          b.disabled=true;
+          try {
+            const groupId=trip.id;
+            await TrailAPI.request(TrailAPI.group(groupId)+"/payments/"+encodeURIComponent(b.dataset.id)+"/receive","POST");
+            await loadRemote(groupId);
+            notify("Payment marked as received. Balances updated.");
+          } finally { b.disabled=false; }
+          break;
+        }
+        case "subscription-edit":
+          editSubscription(b.dataset.id);
+          break;
+        case "subscription-toggle": {
+          const plan=trip.subscriptions.find(entry=>entry.id===b.dataset.id);
+          if(!plan) throw Error("This schedule is no longer available.");
+          await TrailAPI.request(subscriptionPath(plan.id),"PUT",{paused:!plan.paused});
+          await loadRemote(trip.id);
+          notify(plan.paused ? "Subscription resumed." : "Subscription paused.");
+          break;
+        }
+        case "subscription-record": {
+          const plan=trip.subscriptions.find(entry=>entry.id===b.dataset.id);
+          if(!plan) throw Error("This schedule is no longer available.");
+          b.disabled=true;
+          try {
+            await TrailAPI.request(subscriptionPath(plan.id)+"/bills","POST",{date:plan.nextDate});
+            await loadRemote(trip.id);
+            notify("Subscription bill recorded.");
+          } finally { b.disabled=false; }
+          break;
+        }
+        case "link-account": {
+          const member=trip.members.find(m=>m.id===b.dataset.id);
+          if(!member) throw Error("This member is no longer available.");
+          modal("Google access for "+member.name,'<form class="fields" id="link-account-form" data-id="'+esc(member.id)+'">'+
+            '<label>Google email<input name="email" type="email" maxlength="254" value="'+esc(member.accountEmail)+'"></label>'+
+            '<p class="help">This account can open the trip after signing in. Clear the address to remove access.</p>'+
+            actions("Save access")+"</form>");
+          break;
+        }
         case "member-archive": {
           const member = trip.members.find((m)=>m.id===b.dataset.id);
           if (!member) throw Error("This member is no longer available.");
@@ -984,6 +1158,7 @@
           modal(
             "Start an empty trip",
             '<form id="trip-form" class="fields" novalidate><p class="help">Your current trip stays saved. Switch between trips in Trip settings.</p><label>Trip name<input name="title" maxlength="60" placeholder="e.g. Coorg weekend" required></label>' +
+              (remote ? '<label>Trip currency<select name="currency">'+TrailCurrency.codes.map(code=>"<option>"+code+"</option>").join("")+"</select></label>" : "")+
               actions("Create trip") +
               "</form>",
           );
@@ -1010,6 +1185,28 @@
     const f = event.target;
     try {
       if (await tx.handleSubmit(f)) return;
+      if(f.id==="subscription-form") {
+        await TrailAPI.request(subscriptionPath(f.dataset.id),"PUT",{cadence:f.elements.cadence.value,nextDate:f.elements.nextDate.value});
+        await loadRemote(trip.id);
+        location.hash="expenses";
+        dialog.close();
+        notify("Billing schedule saved.");
+      }
+      if(f.id==="link-account-form") {
+        await TrailAPI.request(TrailAPI.group(trip.id)+"/members/"+encodeURIComponent(f.dataset.id)+"/account","PUT",{email:f.elements.email.value});
+        await loadRemote(trip.id);
+        members();
+        notify("Trip access updated.");
+      }
+      if(f.id==="proof-form") {
+        const file=f.elements.image.files[0];
+        if(!file || file.size>2*1024*1024) throw Error("Choose a screenshot up to 2 MB.");
+        const {kind,id}=f.dataset;
+        await TrailAPI.uploadProof(trip.id,kind,id,file);
+        await loadRemote(trip.id);
+        await openProof(kind,id);
+        notify("Screenshot saved.");
+      }
       if (f.id === "trip-switch-form") {
         await commitBook((next) => { next.activeTripId = f.elements.tripId.value; });
         filter = "All";
@@ -1047,7 +1244,9 @@
       if (f.id === "expense-form") await saveExpense(inputExpense());
       if (f.id === "trip-form") {
         const title = f.elements.title.value;
-        await createTrip(Ledger.newTrip(title));
+        const newTrip=Ledger.newTrip(title);
+        if(f.elements.currency) newTrip.baseCurrency=f.elements.currency.value;
+        await createTrip(newTrip);
         dialog.close();
         members();
         notify("Trip created. Add the people travelling with you.");
@@ -1060,8 +1259,11 @@
     if ($("#expense-form")) updatePreview();
     tx.handleInput();
   });
-  dialog.addEventListener("change", () => {
-    if ($("#expense-form")) updatePreview();
+  dialog.addEventListener("change", (event) => {
+    if ($("#expense-form")) {
+      if(event.target.name==="currency") void updateExchange($("#expense-form"));
+      else updatePreview();
+    }
     tx.handleInput();
   });
   function showLedgerNavigation() {

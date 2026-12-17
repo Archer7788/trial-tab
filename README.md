@@ -18,6 +18,13 @@
 
 With the Supabase variables empty, the original local demo is available. With sign-in enabled, API clients send the Supabase session access token as `Authorization: Bearer <token>`. See the [Supabase Google sign-in guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) and [redirect URL guide](https://supabase.com/docs/guides/auth/redirect-urls).
 
+### Shared receipts, currencies and repayments
+
+- In **Manage members**, link each participant's Google email, including your own. Linked accounts can open the trip and see its evidence. On an expense receipt or in **Settlements → Activity history**, choose **Attach screenshot**. The trip owner or linked payer can upload a PNG, JPEG or WebP up to 2 MB.
+- Choose a base currency when creating a trip and a receipt currency when adding an expense. Budgets, splits and settlements use the trip currency. TrailTab retains the original amount, converted amount and rate date. Existing trips use INR. [Frankfurter exchange rates](https://frankfurter.dev/)
+- For a recurring subscription, add its first expense under **OTT**, then open the receipt and choose **Configure billing**. Set a monthly or yearly schedule. Choose **Record bill** when the next bill is due. This adds the expense and advances the date.
+- In a signed-in trip, link both parties before recording a repayment. The sender records it, and the receiver uses **Mark as received** in Activity history. Balances update on receipt. Payments entered before this feature remain confirmed.
+
 Checks:
 - `npm test` for the automated suite.
 - `node tests/browser.test.cjs` for the preserved Phase 1 browser regression.
