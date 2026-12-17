@@ -5,6 +5,7 @@ const {Group,Member,Refund,Reversal}=require("../models/index.cjs");
 const {readTrip,mutate,validId,absent,domain,fail}=require("./ledger.cjs");
 const {writeTrip}=require("./import.cjs");
 const {dueTransfers}=require("./payments.cjs");
+const {groupScope}=require("../middleware/auth.cjs");
 const serialize=(trip)=>{
   const summary=L.summary(trip);
   const pending=dueTransfers(trip);
@@ -16,20 +17,20 @@ const serialize=(trip)=>{
   }
   return {trip,summary,pending,repaid:active.reduce((n,p)=>n+p.amount,0)};
 };
-async function list(_req,res){
-  const rows=await Group.find({isDeleted:false}).select("_id title").sort({_id:1}).lean();
+async function list(req,res){
+  const rows=await Group.find({isDeleted:false,...groupScope(req.account)}).select("_id title").sort({_id:1}).lean();
   res.json({success:true,data:rows.map(g=>({id:g._id,title:g.title}))});
 }
 async function get(req,res) {
   const id=validId(req.params.id);
-  const trip=await Group.db.transaction(session=>readTrip(id,session));
+  const trip=await Group.db.transaction(session=>readTrip(id,session,req.account));
   res.json({success:true,data:serialize(trip)});
 }
 async function create(req,res){
   return mutate(req,res,null,async(session,audit)=>{
     const trip=req.body?.sample === true ? L.sample() : domain(()=>L.newTrip(req.body?.title));
     trip.id=randomUUID();
-    await writeTrip(trip,session,audit);
+    await writeTrip(trip,session,audit,{ownerId:req.account?.ownerId});
     return {status:201,data:{id:trip.id}};
   });
 }
@@ -73,9 +74,8 @@ async function archive(req,res){
   });
 }
 async function refund(req,res){
-  const id=validId(req.body?.groupId);
-  return mutate(req,res,id,async(session,audit)=>{
-    const trip=await readTrip(id,session);
+  return mutate(req,res,()=>validId(req.body?.groupId),async(session,audit,id)=>{
+    const trip=await readTrip(id,session,req.account);
     const e=domain(()=>L.recordRefund(trip,{
       expenseId:req.body.expenseId,recipient:req.body.recipient,amount:req.body.amount,date:req.body.date,notes:req.body.notes,
     }));
@@ -89,9 +89,8 @@ async function refund(req,res){
   });
 }
 async function reverse(req,res){
-  const id=validId(req.body?.groupId);
-  return mutate(req,res,id,async(session,audit)=>{
-    const trip=await readTrip(id,session);
+  return mutate(req,res,()=>validId(req.body?.groupId),async(session,audit,id)=>{
+    const trip=await readTrip(id,session,req.account);
     const e=domain(()=>L.reverseTransaction(trip,req.body.kind,req.body.id));
     const [row]=await Reversal.create([{groupId:id,sourceId:e.id,kind:e.kind,transactionId:e.transactionId,
       date:e.date.slice(0,10),metadata:{time:e.date}}],{session});

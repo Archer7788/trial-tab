@@ -17,6 +17,7 @@
     <script defer src="js/insights.js"></script>
     <script defer src="js/radar.js"></script>
     <script defer src="js/transactions.js"></script>
+    <script defer src="js/auth.js"></script>
     <script defer src="js/api.js"></script>
     <script defer src="js/app.js"></script>
   </head>
@@ -32,7 +33,7 @@
             alt=""
           />TrailTab</a
         >
-        <nav aria-label="Trip navigation">
+        <nav aria-label="Trip navigation" hidden>
           <a href="#overview">Overview</a><a href="#expenses">Expenses</a
           ><a href="#settlements">Settlements</a><a href="#radar">Radar</a>
         </nav>
@@ -41,13 +42,20 @@
           type="button"
           data-action="tools"
           aria-label="Trip settings"
+          hidden
         >
           <span data-icon="sliders"></span><span>Trip settings</span>
         </button>
+        <button type="button" class="sign-out" id="sign-out" hidden>Sign out</button>
       </div>
     </header>
     <main class="wrap" id="content" tabindex="-1">
       <p id="storage-warning" class="notice" role="alert" hidden></p>
+      <section class="sign-in-panel" id="sign-in-panel" aria-labelledby="sign-in-title" hidden>
+        <h1 id="sign-in-title">Sign in to TrailTab</h1>
+        <p>Use your Google account to open your saved trips.</p>
+        <button type="button" class="btn pine" id="sign-in">Continue with Google</button>
+      </section>
       <div id="dashboard"></div>
     </main>
     <footer class="wrap footer">

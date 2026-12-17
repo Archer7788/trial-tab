@@ -128,6 +128,36 @@ nav a[aria-current="page"] {
 .trip-tools:hover {
   background: #315644;
 }
+.sign-out {
+  padding: 7px 0;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  font-size: 0.87rem;
+  white-space: nowrap;
+}
+.sign-out:hover {
+  text-decoration: underline;
+}
+.top-inner:has(.sign-out:not([hidden])) {
+  column-gap: clamp(12px, 3vw, 36px);
+}
+.sign-in-panel {
+  margin-block: clamp(28px, 8vh, 80px);
+  max-width: 460px;
+  padding: clamp(24px, 5vw, 40px);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--card);
+}
+.sign-in-panel h1 {
+  font: 700 clamp(1.75rem, 4vw, 2.25rem)/1.15 var(--display);
+  margin: 0;
+}
+.sign-in-panel p {
+  margin: 12px 0 22px;
+  color: var(--muted);
+}
 .ico {
   width: 19px;
   height: 19px;

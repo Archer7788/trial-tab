@@ -4,6 +4,7 @@ const Insights=require("../../dist/js/insights.js");
 const Radar=require("../../dist/js/radar.js");
 const {Group,Expense}=require("../models/index.cjs");
 const {validId,absent,fail,readTrip}=require("./ledger.cjs");
+const {groupScope}=require("../middleware/auth.cjs");
 const normalizedCategory={$switch:{branches:[
   {case:{$eq:["$category","Transport"]},then:"Travel"},
   {case:{$eq:["$category","Activities"]},then:"Fun"},
@@ -36,7 +37,7 @@ function positiveIntParam(raw, label) {
 }
 async function expenses(req,res) {
   const groupId=validId(req.query.groupId);
-  if(!await Group.exists({_id:groupId,isDeleted:false})) throw absent("Group");
+  if(!await Group.exists({_id:groupId,isDeleted:false,...groupScope(req.account)})) throw absent("Group");
   const [results]=await Expense.aggregate(reportPipeline(groupId));
   res.json({success:true,data:{...results,totals:results.totals[0] || {totalPaise:0,count:0,averagePaise:0}}});
 }
@@ -45,7 +46,7 @@ async function financialHealth(req,res) {
   const elapsedDays=positiveIntParam(req.query.elapsedDays, "Elapsed days");
   const totalDays=positiveIntParam(req.query.totalDays, "Total trip days");
   const [trip, agg]=await Promise.all([
-    readTrip(groupId),
+    readTrip(groupId, null, req.account),
     Expense.aggregate(reportPipeline(groupId)),
   ]);
   const summary=Ledger.summary(trip);

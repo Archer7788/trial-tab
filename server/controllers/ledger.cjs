@@ -2,6 +2,7 @@
 const mongoose = require("mongoose");
 const Ledger = require("../../dist/js/ledger.js");
 const {Group,Member,Expense,Payment,Refund,Reversal} = require("../models/index.cjs");
+const {groupScope}=require("../middleware/auth.cjs");
 const fail = (status,message,code) => Object.assign(new Error(message),{status,code});
 const absent = (what) => fail(404,what + " not found.");
 const validId = (value) => {
@@ -11,9 +12,9 @@ const validId = (value) => {
 const domain = (fn) => {
   try { return fn(); } catch(error) { throw fail(400,error.message); }
 };
-async function readTrip(groupId,session) {
+async function readTrip(groupId,session,account) {
   const query = (q) => q.session(session || null).lean();
-  const group = await query(Group.findOne({_id:groupId,isDeleted:false}));
+  const group = await query(Group.findOne({_id:groupId,isDeleted:false,...groupScope(account)}));
   if (!group) throw absent("Group");
   const members = await query(Member.find({groupId}).sort({displayOrder:1,_id:1}));
   const expenses = await query(Expense.find({groupId,isDeleted:false}).sort({createdAt:1,_id:1}));
@@ -55,14 +56,14 @@ function ready(req,_res,next) {
 }
 async function listExpenses(req,res) {
   const groupId=validId(req.query.groupId);
-  if (!await Group.exists({_id:groupId,isDeleted:false})) throw absent("Group");
+  if (!await Group.exists({_id:groupId,isDeleted:false,...groupScope(req.account)})) throw absent("Group");
   const rows=await Expense.find({groupId,isDeleted:false}).sort({createdAt:-1}).lean();
   res.json({success:true,data:rows.map(expenseView)});
 }
 async function getExpense(req,res) {
   const groupId=validId(req.query.groupId);
   const row=await Expense.findOne({groupId,sourceId:validId(req.params.id),isDeleted:false}).lean();
-  if (!row || !await Group.exists({_id:groupId,isDeleted:false})) throw absent("Expense");
+  if (!row || !await Group.exists({_id:groupId,isDeleted:false,...groupScope(req.account)})) throw absent("Expense");
   res.json({success:true,data:expenseView(row)});
 }
 function expenseInput(body,current) {
@@ -78,10 +79,14 @@ function expenseInput(body,current) {
   return out;
 }
 async function saveExpense(req,res) {
-  const groupId=validId(req.body?.groupId ?? req.query.groupId);
-  const id=req.params.id ? validId(req.params.id) : null;
-  return mutate(req,res,groupId,async(session,audit)=>{
-    const trip=await readTrip(groupId,session);
+  let groupId,id;
+  const validate=()=>{
+    groupId=validId(req.body?.groupId ?? req.query.groupId);
+    id=req.params.id ? validId(req.params.id) : null;
+    return groupId;
+  };
+  return mutate(req,res,validate,async(session,audit)=>{
+    const trip=await readTrip(groupId,session,req.account);
     const current=id ? trip.expenses.find(e=>e.id===id) : null;
     if (id && !current) throw absent("Expense");
     const e=domain(()=>Ledger.saveExpense(trip,expenseInput(req.body ?? {},current),id));
@@ -100,7 +105,7 @@ async function saveExpense(req,res) {
 async function deleteExpense(req,res) {
   const id=validId(req.params.id),groupId=validId(req.query.groupId);
   return mutate(req,res,groupId,async(session,audit)=>{
-    const trip=await readTrip(groupId,session);
+    const trip=await readTrip(groupId,session,req.account);
     if (!trip.expenses.some(e=>e.id===id)) throw absent("Expense");
     domain(()=>Ledger.deleteExpense(trip,id));
     const row=await Expense.findOne({groupId,sourceId:id,isDeleted:false}).session(session);
@@ -112,9 +117,8 @@ async function deleteExpense(req,res) {
   });
 }
 async function addMember(req,res) {
-  const groupId=validId(req.params.id);
-  return mutate(req,res,groupId,async(session,audit)=>{
-    const trip=await readTrip(groupId,session);
+  return mutate(req,res,()=>validId(req.params.id),async(session,audit,groupId)=>{
+    const trip=await readTrip(groupId,session,req.account);
     const name=Ledger.clean(req.body?.name);
     if(trip.members.some(m=>m.name.toLocaleLowerCase("en-IN")===name.toLocaleLowerCase("en-IN"))) throw fail(409,"This member is already on the trip.","DUPLICATE");
     const member=domain(()=>Ledger.addMember(trip,name));

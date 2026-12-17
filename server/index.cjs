@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const {createApp} = require("./app.cjs");
 
 async function start() {
+  const app = createApp({databaseStatus: () => mongoose.connection.readyState === 1});
   const uri = process.env.MONGODB_URI;
   if (uri) {
     if (uri.startsWith("mongodb+srv://") && dns.getServers().every(s => s === "127.0.0.1" || s === "::1")) {
@@ -17,7 +18,6 @@ async function start() {
     await Promise.all(Object.values(models).map(model => model.init()));
   }
   const port = Number(process.env.PORT || 8000);
-  const app = createApp({databaseStatus: () => mongoose.connection.readyState === 1});
   const server = app.listen(port, "127.0.0.1", (error) => {
     if (error) return;
     console.log("TrailTab listening on http://localhost:" + server.address().port);
