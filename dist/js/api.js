@@ -4,6 +4,8 @@ const TrailAPI=(()=>{
   async function request(path,method="GET",body) {
     const headers=body===undefined ? {} : {"Content-Type":"application/json"};
     if(method==="POST") headers["Idempotency-Key"]=crypto.randomUUID();
+    const token=await TrailAuth.accessToken();
+    if(token) headers.Authorization="Bearer "+token;
     const res=await fetch(root+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:"no-store"});
     const data=await res.json();
     if(!res.ok || !data.success) throw Error(data.error?.message || "TrailTab request failed.");

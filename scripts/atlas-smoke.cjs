@@ -67,14 +67,57 @@ async function run() {
     assert.equal(results.filter(x=>x.status===201).length,2,JSON.stringify(results));
     assert.equal(results.filter(x=>x.status===409 && x.body.error.code==="OVERPAYMENT").length,8,JSON.stringify(results));
     assert.equal(await models.Payment.countDocuments({groupId:race.id}),2);
+
+    const retry=await setup();
+    const payment={groupId:retry.id,from:retry.s.id,to:retry.r.id,amount:500};
+    assert.equal((await request("/payments","POST",payment,randomUUID())).status,201);
+    const largerPayment={...payment,amount:1000};
+    const failedKey=randomUUID();
+    const failed=await request("/payments","POST",largerPayment,failedKey);
+    assert.equal(failed.status,409);
+    assert.equal(failed.body.error.code,"OVERPAYMENT");
+    const [originalPayment]=(await request("/groups/"+retry.id)).body.data.trip.payments;
+    assert.equal((await request("/reversals","POST",{
+      groupId:retry.id,kind:"payment",id:originalPayment.id,
+    },randomUUID())).status,201);
+    assert.deepEqual(await request("/payments","POST",largerPayment,failedKey),failed);
+    assert.equal(await models.Payment.countDocuments({groupId:retry.id}),1);
+    assert.equal((await request("/payments","POST",largerPayment,randomUUID())).status,201);
+
+    const previous=(await request("/groups","POST",{sample:true},randomUUID())).body.data.id;
+    const previousTrip=(await request("/groups/"+previous)).body.data.trip;
+    const legacyCopy=TripStore.create(previousTrip);
+    fixtureIds.push(previous,legacyCopy.activeTripId);
+    assert.deepEqual((await request("/import","POST",legacyCopy,randomUUID())).body.data,
+      {imported:0,skipped:1,activeGroupId:previous});
+
     const sample=TripStore.create(Ledger.sample());
     fixtureIds.push(sample.activeTripId);
     const first=await request("/import","POST",sample,randomUUID());
     assert.deepEqual(first.body.data,{imported:1,skipped:0,activeGroupId:sample.activeTripId});
     const second=await request("/import","POST",sample,randomUUID());
     assert.deepEqual(second.body.data,{imported:0,skipped:1,activeGroupId:sample.activeTripId});
+    const renamedId=randomUUID();
+    fixtureIds.push(renamedId);
+    const renamed={...sample,activeTripId:renamedId,trips:[{...sample.trips[0],id:renamedId}]};
+    assert.equal((await request("/groups/"+sample.activeTripId,"PATCH",{budget:12345})).status,200);
+    const naturalMatch=await request("/import","POST",renamed,randomUUID());
+    assert.deepEqual(naturalMatch.body.data,{imported:0,skipped:1,activeGroupId:sample.activeTripId});
+    assert.equal(await models.Group.countDocuments({_id:renamedId}),0);
     assert.equal(await models.Expense.countDocuments({groupId:sample.activeTripId}),4);
-    console.log("PASS Atlas: soft delete, audit log, 2 of 10 concurrent payments, repeat-safe import.");
+    assert.equal((await request("/groups/"+sample.activeTripId)).body.data.trip.budget,12345);
+
+    const separate=structuredClone(renamed);
+    separate.trips[0].expenses[0].description="Different hotel";
+    const concurrentId=randomUUID();
+    fixtureIds.push(concurrentId);
+    const concurrent={...separate,activeTripId:concurrentId,trips:[{...separate.trips[0],id:concurrentId}]};
+    const imports=await Promise.all([separate,concurrent].map(book=>request("/import","POST",book,randomUUID())));
+    assert.deepEqual(imports.map(result=>result.status),[200,200]);
+    assert.equal(imports.reduce((total,result)=>total+result.body.data.imported,0),1);
+    assert.equal(imports[0].body.data.activeGroupId,imports[1].body.data.activeGroupId);
+    assert.equal(await models.Group.countDocuments({_id:{$in:[renamedId,concurrentId]}}),1);
+    console.log("PASS Atlas: audit, soft delete, payment concurrency, error replay, and natural-key import.");
     const q=()=>models.Expense.find({groupId:race.id,isDeleted:false}).sort({createdAt:-1});
     const full=(await q().hint({$natural:1}).explain("executionStats")).executionStats;
     const indexed=(await q().hint({groupId:1,createdAt:-1}).explain("executionStats")).executionStats;

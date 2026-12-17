@@ -16,10 +16,14 @@ const date = {
 
 const group = new Schema({
   _id: text, title: text,
+  ownerId: {type: String, immutable: true},
+  importKey: {type: String, immutable: true},
   budgetPaise: {type: Number, min: 1, default: null,
     validate: value => value === null || Number.isSafeInteger(value)},
   version: {...integer, default: 0}, isDeleted: deleted,
 });
+group.index({ownerId: 1, isDeleted: 1});
+group.index({importKey: 1}, {unique: true, partialFilterExpression: {importKey: {$exists: true}}});
 
 // Phase 1 source IDs are stable within a trip.
 function scoped(fields) {
